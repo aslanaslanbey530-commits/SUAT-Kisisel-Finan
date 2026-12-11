@@ -1,19 +1,8 @@
 package com.suat.finans
 
-import android.Manifest
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.os.Build
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -38,14 +27,13 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
@@ -81,51 +69,22 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val navy = Color(0xFF101D36)
-private val teal = Color(0xFF16B8A6)
-private val red = Color(0xFFE66A78)
-private val pale = Color(0xFFF2F5FA)
+private val navy = Color(0xFF090E1B)
+private val teal = Color(0xFF20D6C2)
+private val red = Color(0xFFFF718B)
+private val pale = Color(0xFF090E1B)
 private val gold = Color(0xFFFFC66D)
-private val ink = Color(0xFF18243A)
+private val ink = Color(0xFFF1F5FF)
+private val panel = Color(0xFF151D31)
+private val muted = Color(0xFF8995AD)
 private val tr = Locale("tr", "TR")
 private fun money(v: Double) = NumberFormat.getCurrencyInstance(tr).format(v)
 private fun today(): String = SimpleDateFormat("dd.MM.yyyy", tr).format(Date())
 private fun parseDate(s: String): Date? = try { SimpleDateFormat("dd.MM.yyyy", tr).apply { isLenient = false }.parse(s) } catch (_: Exception) { null }
 private fun daysBetween(date: String): Int? = parseDate(date)?.let { ((it.time - System.currentTimeMillis()) / 86400000L).toInt() }
 
-private data class FinanceCard(val id: Long, val bank: String, val name: String, val limit: Double, val bankAvailable: Double)
-
-private object SecureStore {
-    private const val ALIAS = "suat_finans_aes_v1"
-    private fun key(): SecretKey {
-        val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        generator.init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setRandomizedEncryptionRequired(true).build())
-        return generator.generateKey()
-    }
-    fun encrypt(value: String): String {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key())
-        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        return Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
-    }
-    fun decrypt(value: String): String {
-        val bytes = Base64.decode(value, Base64.NO_WRAP)
-        val iv = bytes.copyOfRange(0, 12)
-        val payload = bytes.copyOfRange(12, bytes.size)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
-        return String(cipher.doFinal(payload), Charsets.UTF_8)
-    }
-}
-
 private fun load(context: Context): List<Entry> {
-    val prefs = context.getSharedPreferences("suat_finans", Context.MODE_PRIVATE)
-    val encrypted = prefs.getString("entries_secure", null)
-    val raw = try { if (encrypted != null) SecureStore.decrypt(encrypted) else prefs.getString("entries", "[]") ?: "[]" } catch (_: Exception) { prefs.getString("entries", "[]") ?: "[]" }
+    val raw = context.getSharedPreferences("suat_finans", Context.MODE_PRIVATE).getString("entries", "[]") ?: "[]"
     return try {
         val a = JSONArray(raw)
         (0 until a.length()).map { i ->
@@ -145,40 +104,14 @@ private fun save(context: Context, entries: List<Entry>) {
         .put("income", e.income).put("date", e.date).put("category", e.category).put("account", e.account)
         .put("dueDate", e.dueDate).put("paid", e.paid).put("planned", !e.paid)
         .put("installmentCount", e.installmentCount).put("installmentMonthly", e.installmentMonthly)) }
-    val prefs = context.getSharedPreferences("suat_finans", Context.MODE_PRIVATE)
-    try { prefs.edit().putString("entries_secure", SecureStore.encrypt(a.toString())).remove("entries").apply() }
-    catch (_: Exception) { prefs.edit().putString("entries", a.toString()).apply() }
-}
-
-private fun loadCards(context: Context): List<FinanceCard> = try {
-    val raw = context.getSharedPreferences("suat_finans", 0).getString("cards_secure", null) ?: return emptyList()
-    val a = JSONArray(SecureStore.decrypt(raw))
-    (0 until a.length()).map { val o = a.getJSONObject(it); FinanceCard(o.optLong("id"), o.optString("bank"), o.optString("name"), o.optDouble("limit"), o.optDouble("bankAvailable")) }
-} catch (_: Exception) { emptyList() }
-
-private fun saveCards(context: Context, cards: List<FinanceCard>) {
-    val a = JSONArray(); cards.forEach { a.put(JSONObject().put("id", it.id).put("bank", it.bank).put("name", it.name).put("limit", it.limit).put("bankAvailable", it.bankAvailable)) }
-    try { context.getSharedPreferences("suat_finans", 0).edit().putString("cards_secure", SecureStore.encrypt(a.toString())).apply() } catch (_: Exception) { }
-}
-
-private fun notifyFinance(context: Context, title: String, body: String, id: Int) {
-    try {
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel("suat_finans_alerts", "SUAT Finans uyarıları", NotificationManager.IMPORTANCE_HIGH))
-        val builder = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(context, "suat_finans_alerts") else android.app.Notification.Builder(context)
-        builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body).setAutoCancel(true)
-        manager.notify(id, builder.build())
-    } catch (_: Exception) { }
+    context.getSharedPreferences("suat_finans", Context.MODE_PRIVATE).edit().putString("entries", a.toString()).apply()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FinanceApp() {
     val context = LocalContext.current
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
     var entries by remember { mutableStateOf(load(context)) }
-    var cards by remember { mutableStateOf(loadCards(context)) }
     var page by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<Entry?>(null) }
     var showForm by remember { mutableStateOf(false) }
@@ -186,10 +119,6 @@ private fun FinanceApp() {
     var unlocked by remember { mutableStateOf(pin.isBlank()) }
     var pinInput by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
-    LaunchedEffect(entries) {
-        val dueSoon = entries.filter { !it.paid && it.dueDate.isNotBlank() && (daysBetween(it.dueDate) ?: 999) in 0..1 }
-        dueSoon.take(3).forEachIndexed { index, e -> notifyFinance(context, "SUAT Finans · Yaklaşan vade", "${e.account}: ${e.title} · ${money(e.amount)} · ${e.dueDate}", 4100 + index) }
-    }
 
     val exportCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) try { context.contentResolver.openOutputStream(uri)?.use { it.write(csv(entries).toByteArray(Charsets.UTF_8)) }; message = "CSV raporu kaydedildi." } catch (_: Exception) { message = "Dosya kaydedilemedi." }
@@ -201,14 +130,14 @@ private fun FinanceApp() {
         if (uri != null) try { val restored = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }; if (restored != null) { val list = parseBackup(restored); entries = list; save(context, list); message = "Yedek geri yüklendi." } } catch (_: Exception) { message = "Yedek dosyası okunamadı." }
     }
 
-    MaterialTheme(colorScheme = lightColorScheme(primary = navy, secondary = teal, background = pale, surface = Color.White)) {
+    MaterialTheme(colorScheme = darkColorScheme(primary = teal, secondary = gold, background = pale, surface = panel, onBackground = ink, onSurface = ink)) {
         if (!unlocked) {
             PinScreen(pinInput, { pinInput = it }, { if (it == pin) unlocked = true else message = "PIN hatalı." }, message)
             return@MaterialTheme
         }
         Scaffold(
-            topBar = { TopAppBar(title = { Column { Text("SUAT FİNANS", fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp, color = navy); Text("Finansal kontrol merkeziniz", fontSize = 11.sp, color = Color(0xFF7C8799)) } }) },
-            bottomBar = { NavigationBar {
+            topBar = { TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = pale, titleContentColor = ink), title = { Column { Text("SUAT FİNANS", fontWeight = FontWeight.ExtraBold, letterSpacing = 1.8.sp, color = ink); Text("SSA PREMIUM FINANCE", fontSize = 10.sp, color = muted, letterSpacing = 1.5.sp) } }) },
+            bottomBar = { NavigationBar(containerColor = Color(0xFF11182A), contentColor = ink) {
                 NavigationBarItem(selected = page == 0, onClick = { page = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Özet") })
                 NavigationBarItem(selected = page == 1, onClick = { page = 1 }, icon = { Icon(Icons.Default.ReceiptLong, null) }, label = { Text("İşlemler") })
                 NavigationBarItem(selected = page == 2, onClick = { page = 2 }, icon = { Icon(Icons.Default.BarChart, null) }, label = { Text("Raporlar") })
@@ -221,7 +150,7 @@ private fun FinanceApp() {
                 0 -> Dashboard(entries, Modifier.padding(padding), onEdit = { editing = it; showForm = true })
                 1 -> Transactions(entries, Modifier.padding(padding), onEdit = { editing = it; showForm = true }, onDelete = { e -> entries = entries.filterNot { it.id == e.id }; save(context, entries) })
                 2 -> Reports(entries, Modifier.padding(padding))
-                3 -> CardsPage(cards, entries, onSave = { cards = it; saveCards(context, it) }, modifier = Modifier.padding(padding))
+                3 -> CardsPage(entries, Modifier.padding(padding))
                 else -> SettingsPage(pin.isNotBlank(), onSetPin = { newPin ->
                     pin = newPin; context.getSharedPreferences("suat_finans", 0).edit().putString("pin", newPin).apply(); message = if (newPin.isBlank()) "PIN kilidi kapatıldı." else "PIN kaydedildi."
                 }, onExport = { exportCsv.launch("suat-finans-rapor.csv") }, onBackup = { backup.launch("suat-finans-yedek.json") }, onRestore = { restore.launch(arrayOf("application/json", "text/json", "*/*")) }, modifier = Modifier.padding(padding))
@@ -232,52 +161,6 @@ private fun FinanceApp() {
             save(context, entries); showForm = false
         })
         if (message.isNotBlank()) AlertDialog(onDismissRequest = { message = "" }, confirmButton = { TextButton(onClick = { message = "" }) { Text("Tamam") } }, text = { Text(message) })
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CardsPage(cards: List<FinanceCard>, entries: List<Entry>, onSave: (List<FinanceCard>) -> Unit, modifier: Modifier = Modifier) {
-    var bank by remember { mutableStateOf("") }; var name by remember { mutableStateOf("") }
-    var limit by remember { mutableStateOf("") }; var bankFree by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-    LazyColumn(modifier.fillMaxSize().background(pale).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item { Text("Kredi kartı yönetimi", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = navy); Text("Kart limitleri, harcamalar ve banka limiti mutabakatı", color = Color.Gray, fontSize = 12.sp) }
-        items(cards, key = { it.id }) { card ->
-            val spent = entries.filter { !it.income && it.account.contains(card.name, true) }.sumOf { it.amount }
-            val available = (card.limit - spent).coerceAtLeast(0.0)
-            val diff = available - card.bankAvailable
-            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(card.bank, fontWeight = FontWeight.Bold, color = navy); Text(card.name, color = teal, fontWeight = FontWeight.SemiBold) }
-                    Text("Toplam limit: ${money(card.limit)}", color = ink)
-                    Text("Uygulama kullanılabilir: ${money(available)}", fontWeight = FontWeight.Bold, color = teal)
-                    Text("Banka kullanılabilir: ${money(card.bankAvailable)}", color = ink)
-                    Text("Limit farkı: ${money(diff)}", color = if (kotlin.math.abs(diff) > 0.01) red else teal, fontWeight = FontWeight.Bold)
-                    Text("Kayıtlı harcama: ${money(spent)} · Bu değer, kart adıyla eşleşen gider kayıtlarından hesaplanır.", color = Color.Gray, fontSize = 10.sp)
-                    TextButton(onClick = { onSave(cards.filterNot { it.id == card.id }) }) { Text("Kartı sil", color = red) }
-                }
-            }
-        }
-        item {
-            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Yeni kart tanımla", fontWeight = FontWeight.Bold, color = navy)
-                    OutlinedTextField(bank, { bank = it }, label = { Text("Banka") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(name, { name = it }, label = { Text("Kart adı (işlemde hesap alanıyla aynı olmalı)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(limit, { limit = it }, label = { Text("Toplam kart limiti (TL)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(bankFree, { bankFree = it }, label = { Text("Bankanın gösterdiği kullanılabilir limit") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    if (error.isNotBlank()) Text(error, color = red, fontSize = 12.sp)
-                    Button(onClick = {
-                        fun num(v: String) = v.trim().replace(".", "").replace(',', '.').toDoubleOrNull()
-                        val l = num(limit); val b = num(bankFree)
-                        if (bank.isBlank() || name.isBlank() || l == null || b == null || l <= 0 || b < 0) error = "Banka, kart adı ve geçerli limitleri girin."
-                        else { onSave(cards + FinanceCard(System.currentTimeMillis(), bank.trim(), name.trim(), l, b)); bank = ""; name = ""; limit = ""; bankFree = ""; error = "" }
-                    }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Kartı kaydet") }
-                }
-            }
-        }
-        item { Text("Not: Banka limit bilgisi otomatik çekilmez; bankanın gösterdiği tutarı buraya girerek uygulama hesabıyla farkını karşılaştırırsınız.", color = Color.Gray, fontSize = 11.sp) }
     }
 }
 
@@ -329,34 +212,34 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
             }
         }
         item {
-            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = panel)) {
                 Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column { Text("Gelir / gider dengesi", color = ink, fontWeight = FontWeight.Bold, fontSize = 16.sp); Text("Toplam gerçekleşen tutarlar", color = Color(0xFF8993A4), fontSize = 11.sp) }
+                        Column { Text("Gelir / gider dengesi", color = ink, fontWeight = FontWeight.Bold, fontSize = 16.sp); Text("Toplam gerçekleşen tutarlar", color = muted, fontSize = 11.sp) }
                         Surface(color = Color(0xFFEAF7F5), shape = RoundedCornerShape(10.dp)) { Text("ANALİZ", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = teal, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Gelir", color = Color(0xFF8791A1), fontSize = 11.sp); Text(money(income), color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Box(Modifier.fillMaxWidth().height(9.dp).background(Color(0xFFE9EEF4), RoundedCornerShape(20.dp))) { Box(Modifier.fillMaxWidth((income / maxFlow).toFloat().coerceIn(0f,1f)).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFF23C6A5), Color(0xFF0A8F91))), RoundedCornerShape(20.dp))) }
+                            Text("Gelir", color = muted, fontSize = 11.sp); Text(money(income), color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Box(Modifier.fillMaxWidth().height(9.dp).background(Color(0xFF29334A), RoundedCornerShape(20.dp))) { Box(Modifier.fillMaxWidth((income / maxFlow).toFloat().coerceIn(0f,1f)).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFF23C6A5), Color(0xFF0A8F91))), RoundedCornerShape(20.dp))) }
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Gider", color = Color(0xFF8791A1), fontSize = 11.sp); Text(money(expense), color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Box(Modifier.fillMaxWidth().height(9.dp).background(Color(0xFFE9EEF4), RoundedCornerShape(20.dp))) { Box(Modifier.fillMaxWidth((expense / maxFlow).toFloat().coerceIn(0f,1f)).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFFFF9B83), red)), RoundedCornerShape(20.dp))) }
+                            Text("Gider", color = muted, fontSize = 11.sp); Text(money(expense), color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Box(Modifier.fillMaxWidth().height(9.dp).background(Color(0xFF29334A), RoundedCornerShape(20.dp))) { Box(Modifier.fillMaxWidth((expense / maxFlow).toFloat().coerceIn(0f,1f)).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFFFF9B83), red)), RoundedCornerShape(20.dp))) }
                         }
                     }
                 }
             }
         }
         item {
-            Text("NAKİT AKIŞI ÖNGÖRÜSÜ", color = Color(0xFF788497), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
+            Text("NAKİT AKIŞI ÖNGÖRÜSÜ", color = muted, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(7, 15, 30, 60, 90).forEach { horizon ->
                     val movement = planned.filter { (daysBetween(it.dueDate) ?: Int.MAX_VALUE) in 0..horizon }.sumOf { if (it.income) it.amount else -it.amount }
                     val projected = balance + movement
-                    Card(Modifier.weight(1f), shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Card(Modifier.weight(1f), shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = panel)) {
                         Column(Modifier.fillMaxWidth().padding(vertical = 11.dp, horizontal = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("${horizon}G", color = Color(0xFF8791A1), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("${horizon}G", color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             Text(if (projected < 0) "−" else "+", color = if (projected < 0) red else teal, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                             Text(compactMoney(projected), color = ink, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
@@ -366,25 +249,25 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column { Text("Vadesi yaklaşanlar", color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold); Text("Bekleyen tahsilat ve ödemeler", color = Color(0xFF8791A1), fontSize = 11.sp) }
+                Column { Text("Vadesi yaklaşanlar", color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold); Text("Bekleyen tahsilat ve ödemeler", color = muted, fontSize = 11.sp) }
                 Surface(color = Color(0xFFFFF4E4), shape = RoundedCornerShape(10.dp)) { Text("${planned.size} KAYIT", Modifier.padding(horizontal = 9.dp, vertical = 6.dp), color = Color(0xFFB87925), fontSize = 9.sp, fontWeight = FontWeight.Bold) }
             }
         }
         val upcoming = planned.filter { (daysBetween(it.dueDate) ?: Int.MAX_VALUE) >= 0 }.sortedBy { parseDate(it.dueDate) }
         if (upcoming.isEmpty()) item { Text("Bekleyen vadeli işlem yok.", color = Color.Gray, fontSize = 12.sp) }
         items(upcoming.take(5), key = { "due-${it.id}" }) { EntryCard(it, onEdit = { onEdit(it) }, onDelete = null) }
-        item { Text("SON İŞLEMLER", color = Color(0xFF788497), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp) }
+        item { Text("SON İŞLEMLER", color = muted, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp) }
         items(entries.take(5), key = { "recent-${it.id}" }) { EntryCard(it, onEdit = { onEdit(it) }, onDelete = null) }
     }
 }
 
 @Composable
 private fun PremiumMetric(label: String, value: Double, color: Color, symbol: String, modifier: Modifier = Modifier) {
-    Card(modifier = modifier, shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(2.dp)) {
+    Card(modifier = modifier, shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = panel), elevation = CardDefaults.cardElevation(2.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(symbol, color = color, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text(label, color = Color(0xFF8791A1), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .4.sp)
+                Text(label, color = muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .4.sp)
             }
             Text(money(value), color = ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
@@ -395,6 +278,67 @@ private fun compactMoney(value: Double): String = when {
     kotlin.math.abs(value) >= 1_000_000 -> String.format(tr, "%.1fM", value / 1_000_000)
     kotlin.math.abs(value) >= 10_000 -> String.format(tr, "%.0fB", value / 1_000)
     else -> String.format(tr, "%.0f", value)
+}
+
+@Composable
+private fun CardsPage(entries: List<Entry>, modifier: Modifier = Modifier) {
+    val accounts = entries.map { it.account }.filter { it.isNotBlank() }.distinct()
+    val totalSpent = entries.filter { !it.income && it.paid && it.account.contains("kart", true) }.sumOf { it.amount }
+    LazyColumn(modifier.fillMaxSize().background(pale), contentPadding = PaddingValues(18.dp, 16.dp, 18.dp, 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("BANKALAR & KARTLAR", color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Text("Finansal hesapların", color = ink, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Banka hesapları, kart hareketleri ve limit takibi", color = muted, fontSize = 12.sp)
+            }
+        }
+        item {
+            Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF172A4D), Color(0xFF26336A), Color(0xFF087F83))), RoundedCornerShape(26.dp)).padding(22.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("SUAT FİNANS · PREMIUM", color = Color.White.copy(.8f), fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Default.CreditCard, null, tint = Color.White, modifier = Modifier.size(25.dp))
+                    }
+                    Text("KART HARCAMALARI", color = Color.White.copy(.72f), fontSize = 10.sp, letterSpacing = 1.5.sp)
+                    Text(money(totalSpent), color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Kayıtlı işlemlerdeki gerçekleşen kart giderleri", color = Color.White.copy(.72f), fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(color = Color.White.copy(.14f), shape = RoundedCornerShape(12.dp)) { Text("${accounts.size} HESAP", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                        Surface(color = Color.White.copy(.14f), shape = RoundedCornerShape(12.dp)) { Text("${entries.count { !it.income && it.account.contains("kart", true) }} KART İŞLEMİ", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+        }
+        item { Text("HESAPLAR", color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp) }
+        if (accounts.isEmpty()) item { DarkPanel { Text("Henüz hesap tanımlanmamış. İşlem eklerken banka veya kart adını hesap alanına yazdığınızda burada listelenir.", color = muted, fontSize = 12.sp) } }
+        items(accounts) { account ->
+            val accountIncome = entries.filter { it.account == account && it.income && it.paid }.sumOf { it.amount }
+            val accountExpense = entries.filter { it.account == account && !it.income && it.paid }.sumOf { it.amount }
+            val isCard = account.contains("kart", true)
+            Box(Modifier.fillMaxWidth().background(Brush.linearGradient(if (isCard) listOf(Color(0xFF281B49), Color(0xFF173B56), Color(0xFF0E5B61)) else listOf(Color(0xFF202B45), Color(0xFF263D5A), Color(0xFF174E59))), RoundedCornerShape(22.dp)).padding(18.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(if (isCard) "KREDİ KARTI" else "BANKA / NAKİT HESABI", color = Color.White.copy(.72f), fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                        Icon(if (isCard) Icons.Default.CreditCard else Icons.Default.Home, null, tint = Color.White)
+                    }
+                    Text(account, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text(money(accountIncome - accountExpense), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Giriş  ${money(accountIncome)}", color = Color.White.copy(.78f), fontSize = 10.sp)
+                        Text("Çıkış  ${money(accountExpense)}", color = Color.White.copy(.78f), fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+        item { Text("Bilgi: Banka limitleri otomatik alınmaz. Bankanın gösterdiği limit bilgisi için kart limit mutabakatı ayrıca tanımlanmalıdır.", color = muted, fontSize = 11.sp) }
+    }
+}
+
+@Composable
+private fun DarkPanel(content: @Composable ColumnScope.() -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), content = content)
+    }
 }
 
 @Composable
@@ -412,7 +356,7 @@ private fun Transactions(entries: List<Entry>, modifier: Modifier = Modifier, on
 
 @Composable
 private fun EntryCard(e: Entry, onEdit: () -> Unit, onDelete: (() -> Unit)?) {
-    Card { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Card(colors = CardDefaults.cardColors(containerColor = panel)) { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(e.title, fontWeight = FontWeight.SemiBold)
             Text("${e.date}  •  ${e.category}  •  ${e.account}", color = Color.Gray, fontSize = 11.sp)
@@ -503,18 +447,18 @@ private fun Reports(entries: List<Entry>, modifier: Modifier = Modifier) {
         items(months.keys.toList()) { month ->
             val rows = months[month].orEmpty().filter { it.paid }
             val inc = rows.filter { it.income }.sumOf { it.amount }; val exp = rows.filterNot { it.income }.sumOf { it.amount }
-            Card { Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(month, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Gelir", color = teal); Text(money(inc), color = teal, fontWeight = FontWeight.SemiBold) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Gider", color = red); Text(money(exp), color = red, fontWeight = FontWeight.SemiBold) }
-                Divider()
+                HorizontalDivider(color = Color(0xFF29334A))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Net", fontWeight = FontWeight.Bold); Text(money(inc-exp), color = if (inc-exp < 0) red else teal, fontWeight = FontWeight.Bold) }
             } }
         }
         if (months.isEmpty()) item { Text("Rapor oluşturmak için işlem ekleyin.", color = Color.Gray) }
         item { Text("Kategori dağılımı · Gider", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
         val cats = entries.filter { !it.income && it.paid }.groupBy { it.category }.mapValues { it.value.sumOf { e -> e.amount } }.toList().sortedByDescending { it.second }
-        items(cats) { (name, total) -> Card { Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(name); Text(money(total), fontWeight = FontWeight.SemiBold) } } }
+        items(cats) { (name, total) -> Card(colors = CardDefaults.cardColors(containerColor = panel)) { Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(name); Text(money(total), fontWeight = FontWeight.SemiBold) } } }
     }
 }
 
@@ -525,7 +469,7 @@ private fun SettingsPage(pinEnabled: Boolean, onSetPin: (String) -> Unit, onExpo
     var error by remember { mutableStateOf("") }
     LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Ayarlar ve veri güvenliği", fontWeight = FontWeight.Bold, fontSize = 20.sp) }
-        item { Card { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("PIN kilidi", fontWeight = FontWeight.Bold)
             Text(if (pinEnabled) "PIN koruması açık." else "PIN koruması kapalı.", color = Color.Gray)
             OutlinedTextField(newPin, { newPin = it.filter(Char::isDigit).take(8) }, label = { Text("Yeni PIN (4-8 rakam)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
@@ -536,7 +480,7 @@ private fun SettingsPage(pinEnabled: Boolean, onSetPin: (String) -> Unit, onExpo
                 OutlinedButton(onClick = { onSetPin(""); newPin = ""; confirm = "" }) { Text("PIN kaldır") }
             }
         } } }
-        item { Card { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Dışa aktarma ve yedekleme", fontWeight = FontWeight.Bold)
             Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text("Excel uyumlu CSV dışa aktar") }
             OutlinedButton(onClick = onBackup, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text("Tam JSON yedeği oluştur") }
