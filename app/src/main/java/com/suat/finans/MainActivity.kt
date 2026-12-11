@@ -3,6 +3,12 @@ package com.suat.finans
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import java.security.MessageDigest
+import java.security.SecureRandom
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -62,7 +68,7 @@ private data class Entry(
     val installmentCount: Int = 1, val installmentMonthly: Double = 0.0
 )
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { FinanceApp() }
@@ -107,6 +113,39 @@ private fun save(context: Context, entries: List<Entry>) {
     context.getSharedPreferences("suat_finans", Context.MODE_PRIVATE).edit().putString("entries", a.toString()).apply()
 }
 
+private fun migratePin(context: Context) {
+    val prefs = context.getSharedPreferences("suat_finans", Context.MODE_PRIVATE)
+    val legacy = prefs.getString("pin", null)
+    if (!legacy.isNullOrBlank() && prefs.getString("pin_hash", null).isNullOrBlank()) {
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val hash = MessageDigest.getInstance("SHA-256").digest(salt + legacy.toByteArray(Charsets.UTF_8))
+        prefs.edit().putString("pin_salt", salt.joinToString("") { "%02x".format(it) })
+            .putString("pin_hash", hash.joinToString("") { "%02x".format(it) }).putInt("pin_length", legacy.length).remove("pin").apply()
+    }
+}
+private fun pinConfigured(context: Context): Boolean {
+    migratePin(context)
+    return !context.getSharedPreferences("suat_finans", 0).getString("pin_hash", null).isNullOrBlank()
+}
+private fun storePin(context: Context, pin: String) {
+    val prefs = context.getSharedPreferences("suat_finans", 0)
+    if (pin.isBlank()) { prefs.edit().remove("pin_hash").remove("pin_salt").remove("pin_length").remove("pin").apply(); return }
+    val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+    val hash = MessageDigest.getInstance("SHA-256").digest(salt + pin.toByteArray(Charsets.UTF_8))
+    prefs.edit().putString("pin_salt", salt.joinToString("") { "%02x".format(it) })
+        .putString("pin_hash", hash.joinToString("") { "%02x".format(it) }).putInt("pin_length", pin.length).remove("pin").apply()
+}
+private fun verifyPin(context: Context, pin: String): Boolean {
+    migratePin(context)
+    val prefs = context.getSharedPreferences("suat_finans", 0)
+    val saltHex = prefs.getString("pin_salt", null) ?: return false
+    val expected = prefs.getString("pin_hash", null) ?: return false
+    val salt = saltHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    val actual = MessageDigest.getInstance("SHA-256").digest(salt + pin.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+    return MessageDigest.isEqual(actual.toByteArray(), expected.toByteArray())
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FinanceApp() {
@@ -115,10 +154,29 @@ private fun FinanceApp() {
     var page by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<Entry?>(null) }
     var showForm by remember { mutableStateOf(false) }
-    var pin by remember { mutableStateOf(context.getSharedPreferences("suat_finans", 0).getString("pin", "") ?: "") }
-    var unlocked by remember { mutableStateOf(pin.isBlank()) }
+    var pinEnabled by remember { mutableStateOf(pinConfigured(context)) }
+    val securityPrefs = context.getSharedPreferences("suat_finans", 0)
+    val needsInitialPinSetup = !pinEnabled && !securityPrefs.getBoolean("security_setup_done", false)
+    var unlocked by remember { mutableStateOf(!pinEnabled && !needsInitialPinSetup) }
     var pinInput by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
+    var biometricEnabled by remember { mutableStateOf(context.getSharedPreferences("suat_finans", 0).getBoolean("biometric_enabled", false)) }
+    val activity = context as? FragmentActivity
+    val biometricAvailable = remember(activity) { activity != null && BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS }
+    val biometricPrompt = remember(activity) {
+        activity?.let { host -> BiometricPrompt(host, ContextCompat.getMainExecutor(context), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { unlocked = true; pinInput = ""; message = "Güvenli giriş başarılı." }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { message = errString.toString() }
+            override fun onAuthenticationFailed() { message = "Biyometrik doğrulama başarısız." }
+        }) }
+    }
+    fun launchBiometric() {
+        val prompt = biometricPrompt ?: run { message = "Biyometrik giriş kullanılamıyor."; return }
+        val info = BiometricPrompt.PromptInfo.Builder().setTitle("SUAT FİNANS güvenli giriş")
+            .setSubtitle("Parmak izi veya cihaz biyometrisiyle doğrulayın")
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL).build()
+        prompt.authenticate(info)
+    }
 
     val exportCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) try { context.contentResolver.openOutputStream(uri)?.use { it.write(csv(entries).toByteArray(Charsets.UTF_8)) }; message = "CSV raporu kaydedildi." } catch (_: Exception) { message = "Dosya kaydedilemedi." }
@@ -132,7 +190,12 @@ private fun FinanceApp() {
 
     MaterialTheme(colorScheme = darkColorScheme(primary = teal, secondary = gold, background = pale, surface = panel, onBackground = ink, onSurface = ink)) {
         if (!unlocked) {
-            PinScreen(pinInput, { pinInput = it }, { if (it == pin) unlocked = true else message = "PIN hatalı." }, message)
+            if (!pinEnabled) {
+                PinSetupScreen(onSave = { newPin -> storePin(context, newPin); securityPrefs.edit().putBoolean("security_setup_done", true).apply(); pinEnabled = true; unlocked = true; message = "PIN güvenli şekilde kaydedildi." })
+            } else {
+                LockScreen(pinInput, { pinInput = it }, { if (verifyPin(context, it)) { unlocked = true; pinInput = ""; message = "" } else { pinInput = ""; message = "PIN hatalı. Tekrar deneyin." } },
+                    biometricEnabled && biometricAvailable, { launchBiometric() }, message)
+            }
             return@MaterialTheme
         }
         Scaffold(
@@ -151,9 +214,9 @@ private fun FinanceApp() {
                 1 -> Transactions(entries, Modifier.padding(padding), onEdit = { editing = it; showForm = true }, onDelete = { e -> entries = entries.filterNot { it.id == e.id }; save(context, entries) })
                 2 -> Reports(entries, Modifier.padding(padding))
                 3 -> CardsPage(entries, Modifier.padding(padding))
-                else -> SettingsPage(pin.isNotBlank(), onSetPin = { newPin ->
-                    pin = newPin; context.getSharedPreferences("suat_finans", 0).edit().putString("pin", newPin).apply(); message = if (newPin.isBlank()) "PIN kilidi kapatıldı." else "PIN kaydedildi."
-                }, onExport = { exportCsv.launch("suat-finans-rapor.csv") }, onBackup = { backup.launch("suat-finans-yedek.json") }, onRestore = { restore.launch(arrayOf("application/json", "text/json", "*/*")) }, modifier = Modifier.padding(padding))
+                else -> SettingsPage(pinEnabled, biometricEnabled, biometricAvailable, onSetPin = { newPin ->
+                    storePin(context, newPin); pinEnabled = newPin.isNotBlank(); context.getSharedPreferences("suat_finans", 0).edit().putBoolean("security_setup_done", true).apply(); message = if (newPin.isBlank()) "PIN kilidi kapatıldı." else "PIN güvenli şekilde kaydedildi."
+                }, onBiometricChange = { enabled -> biometricEnabled = enabled; context.getSharedPreferences("suat_finans", 0).edit().putBoolean("biometric_enabled", enabled).apply() }, onExport = { exportCsv.launch("suat-finans-rapor.csv") }, onBackup = { backup.launch("suat-finans-yedek.json") }, onRestore = { restore.launch(arrayOf("application/json", "text/json", "*/*")) }, modifier = Modifier.padding(padding))
             }
         }
         if (showForm) EntryDialog(editing, categories = (listOf("Maaş", "Kira", "Kredi", "Fatura", "Market", "Ulaşım", "Sağlık", "Eğitim", "Diğer") + entries.map { it.category }).distinct(), accounts = (listOf("Nakit", "Banka", "Kredi Kartı") + entries.map { it.account }).distinct(), onDismiss = { showForm = false }, onSave = { entry ->
@@ -165,13 +228,40 @@ private fun FinanceApp() {
 }
 
 @Composable
-private fun PinScreen(value: String, onValue: (String) -> Unit, onUnlock: (String) -> Unit, error: String) {
-    Column(Modifier.fillMaxSize().background(pale).padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Default.Lock, null, tint = navy, modifier = Modifier.size(48.dp))
-        Text("SUAT FİNANS", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        OutlinedTextField(value, onValue, label = { Text("PIN kodu") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
-        Button(onClick = { onUnlock(value) }, modifier = Modifier.padding(top = 12.dp)) { Text("Kilidi aç") }
+private fun PinSetupScreen(onSave: (String) -> Unit) {
+    var pin by remember { mutableStateOf("") }; var confirm by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }
+    AuthPanel(title = "İlk Kurulum", subtitle = "SUAT Finans için 6 haneli PIN belirleyin.") {
+        OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(6) }, label = { Text("6 haneli PIN") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
+        OutlinedTextField(confirm, { confirm = it.filter(Char::isDigit).take(6) }, label = { Text("PIN tekrar") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
         if (error.isNotBlank()) Text(error, color = red)
+        Button(onClick = { if (pin.length == 6 && pin == confirm) onSave(pin) else error = "PIN'ler aynı olmalı ve 6 rakam içermeli." }, modifier = Modifier.fillMaxWidth()) { Text("PIN oluştur ve devam et") }
+    }
+}
+
+@Composable
+private fun LockScreen(value: String, onValue: (String) -> Unit, onUnlock: (String) -> Unit, biometric: Boolean, onBiometric: () -> Unit, error: String) {
+    AuthPanel(title = "Güvenli Giriş", subtitle = "SUAT FİNANS · SSA PREMIUM") {
+        Icon(Icons.Default.Lock, null, tint = teal, modifier = Modifier.size(38.dp))
+        Text("PIN Kodunu Girin", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        OutlinedTextField(value, { onValue(it.filter(Char::isDigit).take(8)) }, label = { Text("PIN kodu") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
+        Button(onClick = { onUnlock(value) }, modifier = Modifier.fillMaxWidth(), enabled = value.length in 4..8) { Text("Kilidi Aç") }
+        if (biometric) OutlinedButton(onClick = onBiometric, modifier = Modifier.fillMaxWidth()) { Text("◉  Biyometrik ile Giriş") }
+        if (error.isNotBlank()) Text(error, color = red)
+    }
+}
+
+@Composable
+private fun AuthPanel(title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF080D1B), Color(0xFF11152F), Color(0xFF061B2A)))).padding(24.dp), contentAlignment = Alignment.Center) {
+        Card(colors = CardDefaults.cardColors(containerColor = panel.copy(alpha = .96f)), shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp), content = {
+                Text("SSA", fontSize = 42.sp, fontWeight = FontWeight.Black, color = teal)
+                Text("SUAT FİNANS 4.0", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = ink)
+                Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ink)
+                Text(subtitle, color = muted, fontSize = 12.sp)
+                content()
+            })
+        }
     }
 }
 
@@ -463,7 +553,7 @@ private fun Reports(entries: List<Entry>, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SettingsPage(pinEnabled: Boolean, onSetPin: (String) -> Unit, onExport: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit, modifier: Modifier = Modifier) {
+private fun SettingsPage(pinEnabled: Boolean, biometricEnabled: Boolean, biometricAvailable: Boolean, onSetPin: (String) -> Unit, onBiometricChange: (Boolean) -> Unit, onExport: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit, modifier: Modifier = Modifier) {
     var newPin by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
@@ -472,13 +562,19 @@ private fun SettingsPage(pinEnabled: Boolean, onSetPin: (String) -> Unit, onExpo
         item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("PIN kilidi", fontWeight = FontWeight.Bold)
             Text(if (pinEnabled) "PIN koruması açık." else "PIN koruması kapalı.", color = Color.Gray)
-            OutlinedTextField(newPin, { newPin = it.filter(Char::isDigit).take(8) }, label = { Text("Yeni PIN (4-8 rakam)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
-            OutlinedTextField(confirm, { confirm = it.filter(Char::isDigit).take(8) }, label = { Text("PIN tekrar") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
+            OutlinedTextField(newPin, { newPin = it.filter(Char::isDigit).take(6) }, label = { Text("Yeni PIN (6 rakam)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
+            OutlinedTextField(confirm, { confirm = it.filter(Char::isDigit).take(6) }, label = { Text("PIN tekrar") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
             if (error.isNotBlank()) Text(error, color = red)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { if (newPin.length in 4..8 && newPin == confirm) { onSetPin(newPin); newPin = ""; confirm = ""; error = "" } else error = "PIN 4-8 rakam olmalı ve eşleşmeli." }) { Text("PIN kaydet") }
+                Button(onClick = { if (newPin.length == 6 && newPin == confirm) { onSetPin(newPin); newPin = ""; confirm = ""; error = "" } else error = "PIN 6 rakam olmalı ve eşleşmeli." }) { Text("PIN kaydet") }
                 OutlinedButton(onClick = { onSetPin(""); newPin = ""; confirm = "" }) { Text("PIN kaldır") }
             }
+        } } }
+        item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Biyometrik giriş", fontWeight = FontWeight.Bold)
+            Text(if (biometricAvailable) "Cihaz biyometrik doğrulamayı destekliyor." else "Bu cihazda uygun biyometrik doğrulama kullanılamıyor.", color = muted, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("Parmak izi / yüz tanıma"); Switch(checked = biometricEnabled, onCheckedChange = onBiometricChange, enabled = biometricAvailable && pinEnabled) }
+            Text("Biyometri kapalıysa 6 haneli PIN ile giriş yapabilirsiniz.", color = muted, fontSize = 11.sp)
         } } }
         item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Dışa aktarma ve yedekleme", fontWeight = FontWeight.Bold)

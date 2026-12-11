@@ -1,19 +1,15 @@
-# SUAT Finans 4.0 – SSA Premium Finance
+# SUAT Finans 4.0 – SSA Premium
 
-Android Studio kaynak projesi. Uygulama kimliği `com.suat.finans` olarak korunmuştur.
+Android Studio project for SUAT Finans, using the existing application ID `com.suat.finans` and retaining the `suat_finans` SharedPreferences namespace and legacy transaction JSON format.
 
-## 4.0 arayüz güncellemesi
-- Koyu lacivert / gece teması ve turkuaz-viyole geçişli premium kart yüzeyleri.
-- Alt gezinme: Özet, İşlemler, Raporlar, Kartlar, Ayarlar.
-- Kartlar ekranında kayıtlı işlem hesaplarından türetilen banka/kart görünümü ve gerçekleşen giriş/çıkış özeti.
-- Mevcut gelir-gider, vade, 7/15/30/60/90 günlük nakit görünümü, CSV ve JSON yedek işlevleri korunmuştur.
-- 1.000 TL altındaki kart işlemlerinde taksit engeli korunmuştur.
+## Secure entry
+- First launch asks the user to create and confirm a six-digit PIN.
+- Subsequent launches show the dark SSA Premium PIN lock screen.
+- Optional Android BiometricPrompt login (fingerprint / supported device biometrics) can be enabled in Settings. PIN remains the fallback.
+- PINs are stored as salted SHA-256 hashes rather than plaintext. Existing legacy plaintext PIN values are migrated on first launch; their original length remains accepted so existing users are not locked out.
 
-## Veri uyumluluğu
-Mevcut `suat_finans` SharedPreferences alanı ve `entries` JSON kayıt biçimi korunur. Uygulama verisini silmeyin. Yeni sürümün mevcut APK üzerine kurulabilmesi imza anahtarının aynı olmasına bağlıdır; bu proje tek başına mevcut imza anahtarını içermez.
+## Build
+Open this folder in Android Studio and let Gradle sync. The project targets Android SDK 35 and Java 17. The build workflow in `.github/workflows/build-apk.yml` builds the debug APK on GitHub Actions.
 
-## Henüz tamamlanmamış kapsam
-Bu sürüm, görsel tema ve gezinme düzenlemesini içerir. Gerçek banka API bağlantısı, kullanıcı tanımlı kart limitleri ve banka limiti mutabakatı, AES ile şifreli depolama/yedek, biyometrik doğrulama, TTS sesli uyarılar ve gelişmiş kredi modülü tamamlanmış özellikler değildir. Kartlar ekranı mevcut işlem kayıtlarından hesap görünümü üretir; bağımsız kart tanımlama veritabanı değildir.
-
-## Derleme
-Android Studio ile açıp Gradle Sync ve `assembleDebug` çalıştırın. Bu teslim ortamında Android SDK/Gradle derlemesi çalıştırılamadığı için derleme sonucu doğrulanmamıştır. GitHub Actions iş akışı `.github/workflows/build-apk.yml` dosyasındadır.
+## Compatibility note
+The app continues to use the existing `suat_finans` preferences and `entries` JSON key to preserve existing transaction records. This archive has not been verified by an Android Gradle build in this environment; run the GitHub Actions workflow before installing it over an existing app. Do not uninstall the existing app as a troubleshooting step before backing up its data.
