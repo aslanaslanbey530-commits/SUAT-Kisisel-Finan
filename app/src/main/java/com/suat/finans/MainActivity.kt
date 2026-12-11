@@ -1,8 +1,19 @@
 package com.suat.finans
 
+import android.Manifest
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -33,6 +44,8 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
@@ -80,8 +93,39 @@ private fun today(): String = SimpleDateFormat("dd.MM.yyyy", tr).format(Date())
 private fun parseDate(s: String): Date? = try { SimpleDateFormat("dd.MM.yyyy", tr).apply { isLenient = false }.parse(s) } catch (_: Exception) { null }
 private fun daysBetween(date: String): Int? = parseDate(date)?.let { ((it.time - System.currentTimeMillis()) / 86400000L).toInt() }
 
+private data class FinanceCard(val id: Long, val bank: String, val name: String, val limit: Double, val bankAvailable: Double)
+
+private object SecureStore {
+    private const val ALIAS = "suat_finans_aes_v1"
+    private fun key(): SecretKey {
+        val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+    fun encrypt(value: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
+    }
+    fun decrypt(value: String): String {
+        val bytes = Base64.decode(value, Base64.NO_WRAP)
+        val iv = bytes.copyOfRange(0, 12)
+        val payload = bytes.copyOfRange(12, bytes.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(payload), Charsets.UTF_8)
+    }
+}
+
 private fun load(context: Context): List<Entry> {
-    val raw = context.getSharedPreferences("suat_finans", Context.MODE_PRIVATE).getString("entries", "[]") ?: "[]"
+    val prefs = context.getSharedPreferences("suat_finans", Context.MODE_PRIVATE)
+    val encrypted = prefs.getString("entries_secure", null)
+    val raw = try { if (encrypted != null) SecureStore.decrypt(encrypted) else prefs.getString("entries", "[]") ?: "[]" } catch (_: Exception) { prefs.getString("entries", "[]") ?: "[]" }
     return try {
         val a = JSONArray(raw)
         (0 until a.length()).map { i ->
@@ -101,14 +145,40 @@ private fun save(context: Context, entries: List<Entry>) {
         .put("income", e.income).put("date", e.date).put("category", e.category).put("account", e.account)
         .put("dueDate", e.dueDate).put("paid", e.paid).put("planned", !e.paid)
         .put("installmentCount", e.installmentCount).put("installmentMonthly", e.installmentMonthly)) }
-    context.getSharedPreferences("suat_finans", Context.MODE_PRIVATE).edit().putString("entries", a.toString()).apply()
+    val prefs = context.getSharedPreferences("suat_finans", Context.MODE_PRIVATE)
+    try { prefs.edit().putString("entries_secure", SecureStore.encrypt(a.toString())).remove("entries").apply() }
+    catch (_: Exception) { prefs.edit().putString("entries", a.toString()).apply() }
+}
+
+private fun loadCards(context: Context): List<FinanceCard> = try {
+    val raw = context.getSharedPreferences("suat_finans", 0).getString("cards_secure", null) ?: return emptyList()
+    val a = JSONArray(SecureStore.decrypt(raw))
+    (0 until a.length()).map { val o = a.getJSONObject(it); FinanceCard(o.optLong("id"), o.optString("bank"), o.optString("name"), o.optDouble("limit"), o.optDouble("bankAvailable")) }
+} catch (_: Exception) { emptyList() }
+
+private fun saveCards(context: Context, cards: List<FinanceCard>) {
+    val a = JSONArray(); cards.forEach { a.put(JSONObject().put("id", it.id).put("bank", it.bank).put("name", it.name).put("limit", it.limit).put("bankAvailable", it.bankAvailable)) }
+    try { context.getSharedPreferences("suat_finans", 0).edit().putString("cards_secure", SecureStore.encrypt(a.toString())).apply() } catch (_: Exception) { }
+}
+
+private fun notifyFinance(context: Context, title: String, body: String, id: Int) {
+    try {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel("suat_finans_alerts", "SUAT Finans uyarıları", NotificationManager.IMPORTANCE_HIGH))
+        val builder = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(context, "suat_finans_alerts") else android.app.Notification.Builder(context)
+        builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body).setAutoCancel(true)
+        manager.notify(id, builder.build())
+    } catch (_: Exception) { }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FinanceApp() {
     val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
     var entries by remember { mutableStateOf(load(context)) }
+    var cards by remember { mutableStateOf(loadCards(context)) }
     var page by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<Entry?>(null) }
     var showForm by remember { mutableStateOf(false) }
@@ -116,6 +186,10 @@ private fun FinanceApp() {
     var unlocked by remember { mutableStateOf(pin.isBlank()) }
     var pinInput by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
+    LaunchedEffect(entries) {
+        val dueSoon = entries.filter { !it.paid && it.dueDate.isNotBlank() && (daysBetween(it.dueDate) ?: 999) in 0..1 }
+        dueSoon.take(3).forEachIndexed { index, e -> notifyFinance(context, "SUAT Finans · Yaklaşan vade", "${e.account}: ${e.title} · ${money(e.amount)} · ${e.dueDate}", 4100 + index) }
+    }
 
     val exportCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) try { context.contentResolver.openOutputStream(uri)?.use { it.write(csv(entries).toByteArray(Charsets.UTF_8)) }; message = "CSV raporu kaydedildi." } catch (_: Exception) { message = "Dosya kaydedilemedi." }
@@ -138,7 +212,8 @@ private fun FinanceApp() {
                 NavigationBarItem(selected = page == 0, onClick = { page = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Özet") })
                 NavigationBarItem(selected = page == 1, onClick = { page = 1 }, icon = { Icon(Icons.Default.ReceiptLong, null) }, label = { Text("İşlemler") })
                 NavigationBarItem(selected = page == 2, onClick = { page = 2 }, icon = { Icon(Icons.Default.BarChart, null) }, label = { Text("Raporlar") })
-                NavigationBarItem(selected = page == 3, onClick = { page = 3 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Ayarlar") })
+                NavigationBarItem(selected = page == 3, onClick = { page = 3 }, icon = { Icon(Icons.Default.CreditCard, null) }, label = { Text("Kartlar") })
+                NavigationBarItem(selected = page == 4, onClick = { page = 4 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Ayarlar") })
             } },
             floatingActionButton = { if (page <= 1) FloatingActionButton(onClick = { editing = null; showForm = true }) { Icon(Icons.Default.Add, "İşlem ekle") } }
         ) { padding ->
@@ -146,6 +221,7 @@ private fun FinanceApp() {
                 0 -> Dashboard(entries, Modifier.padding(padding), onEdit = { editing = it; showForm = true })
                 1 -> Transactions(entries, Modifier.padding(padding), onEdit = { editing = it; showForm = true }, onDelete = { e -> entries = entries.filterNot { it.id == e.id }; save(context, entries) })
                 2 -> Reports(entries, Modifier.padding(padding))
+                3 -> CardsPage(cards, entries, onSave = { cards = it; saveCards(context, it) }, modifier = Modifier.padding(padding))
                 else -> SettingsPage(pin.isNotBlank(), onSetPin = { newPin ->
                     pin = newPin; context.getSharedPreferences("suat_finans", 0).edit().putString("pin", newPin).apply(); message = if (newPin.isBlank()) "PIN kilidi kapatıldı." else "PIN kaydedildi."
                 }, onExport = { exportCsv.launch("suat-finans-rapor.csv") }, onBackup = { backup.launch("suat-finans-yedek.json") }, onRestore = { restore.launch(arrayOf("application/json", "text/json", "*/*")) }, modifier = Modifier.padding(padding))
@@ -156,6 +232,52 @@ private fun FinanceApp() {
             save(context, entries); showForm = false
         })
         if (message.isNotBlank()) AlertDialog(onDismissRequest = { message = "" }, confirmButton = { TextButton(onClick = { message = "" }) { Text("Tamam") } }, text = { Text(message) })
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CardsPage(cards: List<FinanceCard>, entries: List<Entry>, onSave: (List<FinanceCard>) -> Unit, modifier: Modifier = Modifier) {
+    var bank by remember { mutableStateOf("") }; var name by remember { mutableStateOf("") }
+    var limit by remember { mutableStateOf("") }; var bankFree by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    LazyColumn(modifier.fillMaxSize().background(pale).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item { Text("Kredi kartı yönetimi", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = navy); Text("Kart limitleri, harcamalar ve banka limiti mutabakatı", color = Color.Gray, fontSize = 12.sp) }
+        items(cards, key = { it.id }) { card ->
+            val spent = entries.filter { !it.income && it.account.contains(card.name, true) }.sumOf { it.amount }
+            val available = (card.limit - spent).coerceAtLeast(0.0)
+            val diff = available - card.bankAvailable
+            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(card.bank, fontWeight = FontWeight.Bold, color = navy); Text(card.name, color = teal, fontWeight = FontWeight.SemiBold) }
+                    Text("Toplam limit: ${money(card.limit)}", color = ink)
+                    Text("Uygulama kullanılabilir: ${money(available)}", fontWeight = FontWeight.Bold, color = teal)
+                    Text("Banka kullanılabilir: ${money(card.bankAvailable)}", color = ink)
+                    Text("Limit farkı: ${money(diff)}", color = if (kotlin.math.abs(diff) > 0.01) red else teal, fontWeight = FontWeight.Bold)
+                    Text("Kayıtlı harcama: ${money(spent)} · Bu değer, kart adıyla eşleşen gider kayıtlarından hesaplanır.", color = Color.Gray, fontSize = 10.sp)
+                    TextButton(onClick = { onSave(cards.filterNot { it.id == card.id }) }) { Text("Kartı sil", color = red) }
+                }
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Yeni kart tanımla", fontWeight = FontWeight.Bold, color = navy)
+                    OutlinedTextField(bank, { bank = it }, label = { Text("Banka") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(name, { name = it }, label = { Text("Kart adı (işlemde hesap alanıyla aynı olmalı)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(limit, { limit = it }, label = { Text("Toplam kart limiti (TL)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(bankFree, { bankFree = it }, label = { Text("Bankanın gösterdiği kullanılabilir limit") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (error.isNotBlank()) Text(error, color = red, fontSize = 12.sp)
+                    Button(onClick = {
+                        fun num(v: String) = v.trim().replace(".", "").replace(',', '.').toDoubleOrNull()
+                        val l = num(limit); val b = num(bankFree)
+                        if (bank.isBlank() || name.isBlank() || l == null || b == null || l <= 0 || b < 0) error = "Banka, kart adı ve geçerli limitleri girin."
+                        else { onSave(cards + FinanceCard(System.currentTimeMillis(), bank.trim(), name.trim(), l, b)); bank = ""; name = ""; limit = ""; bankFree = ""; error = "" }
+                    }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Kartı kaydet") }
+                }
+            }
+        }
+        item { Text("Not: Banka limit bilgisi otomatik çekilmez; bankanın gösterdiği tutarı buraya girerek uygulama hesabıyla farkını karşılaştırırsınız.", color = Color.Gray, fontSize = 11.sp) }
     }
 }
 
