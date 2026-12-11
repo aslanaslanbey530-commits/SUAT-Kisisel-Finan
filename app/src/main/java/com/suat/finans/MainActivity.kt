@@ -8,6 +8,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -51,7 +57,8 @@ import java.util.Locale
 private data class Entry(
     val id: Long, val title: String, val amount: Double, val income: Boolean,
     val date: String, val category: String = "Diğer", val account: String = "Nakit",
-    val dueDate: String = "", val paid: Boolean = true
+    val dueDate: String = "", val paid: Boolean = true,
+    val installmentCount: Int = 1, val installmentMonthly: Double = 0.0
 )
 
 class MainActivity : ComponentActivity() {
@@ -61,10 +68,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val navy = Color(0xFF123B5D)
-private val teal = Color(0xFF168A75)
-private val red = Color(0xFFC65353)
-private val pale = Color(0xFFF4F1F5)
+private val navy = Color(0xFF101D36)
+private val teal = Color(0xFF16B8A6)
+private val red = Color(0xFFE66A78)
+private val pale = Color(0xFFF2F5FA)
+private val gold = Color(0xFFFFC66D)
+private val ink = Color(0xFF18243A)
 private val tr = Locale("tr", "TR")
 private fun money(v: Double) = NumberFormat.getCurrencyInstance(tr).format(v)
 private fun today(): String = SimpleDateFormat("dd.MM.yyyy", tr).format(Date())
@@ -80,7 +89,8 @@ private fun load(context: Context): List<Entry> {
             Entry(o.optLong("id", System.currentTimeMillis() + i), o.optString("title", "İşlem"),
                 o.optDouble("amount", 0.0), o.optBoolean("income", false), o.optString("date", today()),
                 o.optString("category", "Diğer"), o.optString("account", "Ana Hesap"),
-                o.optString("dueDate", ""), o.optBoolean("paid", !o.optBoolean("planned", false)))
+                o.optString("dueDate", ""), o.optBoolean("paid", !o.optBoolean("planned", false)),
+                o.optInt("installmentCount", 1), o.optDouble("installmentMonthly", 0.0))
         }.sortedByDescending { it.id }
     } catch (_: Exception) { emptyList() }
 }
@@ -89,7 +99,8 @@ private fun save(context: Context, entries: List<Entry>) {
     val a = JSONArray()
     entries.forEach { e -> a.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount)
         .put("income", e.income).put("date", e.date).put("category", e.category).put("account", e.account)
-        .put("dueDate", e.dueDate).put("paid", e.paid).put("planned", !e.paid)) }
+        .put("dueDate", e.dueDate).put("paid", e.paid).put("planned", !e.paid)
+        .put("installmentCount", e.installmentCount).put("installmentMonthly", e.installmentMonthly)) }
     context.getSharedPreferences("suat_finans", Context.MODE_PRIVATE).edit().putString("entries", a.toString()).apply()
 }
 
@@ -116,13 +127,13 @@ private fun FinanceApp() {
         if (uri != null) try { val restored = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }; if (restored != null) { val list = parseBackup(restored); entries = list; save(context, list); message = "Yedek geri yüklendi." } } catch (_: Exception) { message = "Yedek dosyası okunamadı." }
     }
 
-    MaterialTheme(colorScheme = lightColorScheme(primary = navy, secondary = teal, background = pale)) {
+    MaterialTheme(colorScheme = lightColorScheme(primary = navy, secondary = teal, background = pale, surface = Color.White)) {
         if (!unlocked) {
             PinScreen(pinInput, { pinInput = it }, { if (it == pin) unlocked = true else message = "PIN hatalı." }, message)
             return@MaterialTheme
         }
         Scaffold(
-            topBar = { TopAppBar(title = { Column { Text("SUAT FİNANS", fontWeight = FontWeight.Bold); Text("Kişisel finans yönetimi", fontSize = 12.sp, color = Color.Gray) } }) },
+            topBar = { TopAppBar(title = { Column { Text("SUAT FİNANS", fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp, color = navy); Text("Finansal kontrol merkeziniz", fontSize = 11.sp, color = Color(0xFF7C8799)) } }) },
             bottomBar = { NavigationBar {
                 NavigationBarItem(selected = page == 0, onClick = { page = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Özet") })
                 NavigationBarItem(selected = page == 1, onClick = { page = 1 }, icon = { Icon(Icons.Default.ReceiptLong, null) }, label = { Text("İşlemler") })
@@ -163,29 +174,105 @@ private fun PinScreen(value: String, onValue: (String) -> Unit, onUnlock: (Strin
 private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdit: (Entry) -> Unit) {
     val income = entries.filter { it.income && it.paid }.sumOf { it.amount }
     val expense = entries.filter { !it.income && it.paid }.sumOf { it.amount }
+    val balance = income - expense
     val planned = entries.filter { !it.paid && it.dueDate.isNotBlank() }
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Card(colors = CardDefaults.cardColors(containerColor = navy), shape = RoundedCornerShape(20.dp)) { Column(Modifier.fillMaxWidth().padding(20.dp)) {
-            Text("TOPLAM NET BAKİYE", color = Color.White.copy(alpha = .75f), fontSize = 12.sp)
-            Text(money(income - expense), color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-            Text("Ödenmiş / tahsil edilmiş işlemler", color = Color.White.copy(alpha = .75f), fontSize = 12.sp)
-        } } }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Metric("TOPLAM GELİR", income, teal, Modifier.weight(1f)); Metric("TOPLAM GİDER", expense, red, Modifier.weight(1f)) } }
-        item { Text("Nakit akışı tahmini", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
-        items(listOf(7, 15, 30, 60, 90)) { horizon ->
-            val movement = planned.filter { (daysBetween(it.dueDate) ?: Int.MAX_VALUE) in 0..horizon }.sumOf { if (it.income) it.amount else -it.amount }
-            Card { Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column { Text("$horizon günlük tahmin", fontWeight = FontWeight.SemiBold); Text("Bekleyen ${planned.count { (daysBetween(it.dueDate) ?: Int.MAX_VALUE) in 0..horizon }} işlem", color = Color.Gray, fontSize = 12.sp) }
-                Text(money(income - expense + movement), color = if (income - expense + movement < 0) red else teal, fontWeight = FontWeight.Bold)
-            } }
+    val maxFlow = maxOf(income, expense, 1.0)
+    val monthRows = entries.filter { it.paid && it.date.takeLast(7) == today().takeLast(7) }
+    val monthIncome = monthRows.filter { it.income }.sumOf { it.amount }
+    val monthExpense = monthRows.filterNot { it.income }.sumOf { it.amount }
+    LazyColumn(modifier.fillMaxSize().background(pale), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = navy), elevation = CardDefaults.cardElevation(8.dp)) {
+                Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF172B4D), Color(0xFF174F68), Color(0xFF087F83)))).padding(22.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("TOPLAM NET BAKİYE", color = Color.White.copy(.76f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                            Surface(color = Color.White.copy(.14f), shape = RoundedCornerShape(50)) { Text("●  CANLI ÖZET", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = Color(0xFFB9FFF0), fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+                        }
+                        Text(money(balance), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Gerçekleşen gelir ve giderlerin net toplamı", color = Color.White.copy(.72f), fontSize = 11.sp)
+                        Spacer(Modifier.height(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Surface(color = Color.White.copy(.12f), shape = RoundedCornerShape(14.dp)) { Column(Modifier.weight(1f).padding(11.dp)) { Text("GELİR", color = Color.White.copy(.7f), fontSize = 10.sp); Text(money(income), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp) } }
+                            Surface(color = Color.White.copy(.12f), shape = RoundedCornerShape(14.dp)) { Column(Modifier.weight(1f).padding(11.dp)) { Text("GİDER", color = Color.White.copy(.7f), fontSize = 10.sp); Text(money(expense), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp) } }
+                        }
+                    }
+                }
+            }
         }
-        item { Text("Vadesi yaklaşan işlemler", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PremiumMetric("BU AY GELİR", monthIncome, teal, "↗", Modifier.weight(1f))
+                PremiumMetric("BU AY GİDER", monthExpense, red, "↘", Modifier.weight(1f))
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column { Text("Gelir / gider dengesi", color = ink, fontWeight = FontWeight.Bold, fontSize = 16.sp); Text("Toplam gerçekleşen tutarlar", color = Color(0xFF8993A4), fontSize = 11.sp) }
+                        Surface(color = Color(0xFFEAF7F5), shape = RoundedCornerShape(10.dp)) { Text("ANALİZ", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = teal, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Gelir", color = Color(0xFF8791A1), fontSize = 11.sp); Text(money(income), color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Box(Modifier.fillMaxWidth().height(9.dp).background(Color(0xFFE9EEF4), RoundedCornerShape(20.dp))) { Box(Modifier.fillMaxWidth((income / maxFlow).toFloat().coerceIn(0f,1f)).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFF23C6A5), Color(0xFF0A8F91))), RoundedCornerShape(20.dp))) }
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Gider", color = Color(0xFF8791A1), fontSize = 11.sp); Text(money(expense), color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Box(Modifier.fillMaxWidth().height(9.dp).background(Color(0xFFE9EEF4), RoundedCornerShape(20.dp))) { Box(Modifier.fillMaxWidth((expense / maxFlow).toFloat().coerceIn(0f,1f)).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFFFF9B83), red)), RoundedCornerShape(20.dp))) }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Text("NAKİT AKIŞI ÖNGÖRÜSÜ", color = Color(0xFF788497), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(7, 15, 30, 60, 90).forEach { horizon ->
+                    val movement = planned.filter { (daysBetween(it.dueDate) ?: Int.MAX_VALUE) in 0..horizon }.sumOf { if (it.income) it.amount else -it.amount }
+                    val projected = balance + movement
+                    Card(Modifier.weight(1f), shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 11.dp, horizontal = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${horizon}G", color = Color(0xFF8791A1), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(if (projected < 0) "−" else "+", color = if (projected < 0) red else teal, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            Text(compactMoney(projected), color = ink, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column { Text("Vadesi yaklaşanlar", color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold); Text("Bekleyen tahsilat ve ödemeler", color = Color(0xFF8791A1), fontSize = 11.sp) }
+                Surface(color = Color(0xFFFFF4E4), shape = RoundedCornerShape(10.dp)) { Text("${planned.size} KAYIT", Modifier.padding(horizontal = 9.dp, vertical = 6.dp), color = Color(0xFFB87925), fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
         val upcoming = planned.filter { (daysBetween(it.dueDate) ?: Int.MAX_VALUE) >= 0 }.sortedBy { parseDate(it.dueDate) }
-        if (upcoming.isEmpty()) item { Text("Bekleyen vadeli işlem yok.", color = Color.Gray) }
-        items(upcoming.take(8), key = { it.id }) { EntryCard(it, onEdit = { onEdit(it) }, onDelete = null) }
-        item { Text("Son işlemler", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
-        items(entries.take(6), key = { "recent-${it.id}" }) { EntryCard(it, onEdit = { onEdit(it) }, onDelete = null) }
+        if (upcoming.isEmpty()) item { Text("Bekleyen vadeli işlem yok.", color = Color.Gray, fontSize = 12.sp) }
+        items(upcoming.take(5), key = { "due-${it.id}" }) { EntryCard(it, onEdit = { onEdit(it) }, onDelete = null) }
+        item { Text("SON İŞLEMLER", color = Color(0xFF788497), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp) }
+        items(entries.take(5), key = { "recent-${it.id}" }) { EntryCard(it, onEdit = { onEdit(it) }, onDelete = null) }
     }
+}
+
+@Composable
+private fun PremiumMetric(label: String, value: Double, color: Color, symbol: String, modifier: Modifier = Modifier) {
+    Card(modifier = modifier, shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(2.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(symbol, color = color, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(label, color = Color(0xFF8791A1), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .4.sp)
+            }
+            Text(money(value), color = ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        }
+    }
+}
+
+private fun compactMoney(value: Double): String = when {
+    kotlin.math.abs(value) >= 1_000_000 -> String.format(tr, "%.1fM", value / 1_000_000)
+    kotlin.math.abs(value) >= 10_000 -> String.format(tr, "%.0fB", value / 1_000)
+    else -> String.format(tr, "%.0f", value)
 }
 
 @Composable
@@ -207,6 +294,7 @@ private fun EntryCard(e: Entry, onEdit: () -> Unit, onDelete: (() -> Unit)?) {
         Column(Modifier.weight(1f)) {
             Text(e.title, fontWeight = FontWeight.SemiBold)
             Text("${e.date}  •  ${e.category}  •  ${e.account}", color = Color.Gray, fontSize = 11.sp)
+            if (e.installmentCount > 1) Text("${e.installmentCount} taksit · aylık ${money(e.installmentMonthly)}", color = teal, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             if (e.dueDate.isNotBlank()) Text("Vade: ${e.dueDate} · ${if (e.paid) "Tamamlandı" else "Bekliyor"}", color = if (e.paid) teal else red, fontSize = 11.sp)
         }
         Text((if (e.income) "+" else "−") + money(e.amount), color = if (e.income) teal else red, fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -231,6 +319,8 @@ private fun EntryDialog(existing: Entry?, categories: List<String>, accounts: Li
     var account by remember(existing) { mutableStateOf(existing?.account ?: "Nakit") }
     var dueDate by remember(existing) { mutableStateOf(existing?.dueDate ?: "") }
     var paid by remember(existing) { mutableStateOf(existing?.paid ?: true) }
+    var installment by remember(existing) { mutableStateOf((existing?.installmentCount ?: 1) > 1) }
+    var installmentCount by remember(existing) { mutableIntStateOf(existing?.installmentCount ?: 2) }
     var error by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Yeni işlem" else "İşlemi düzenle") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -242,7 +332,30 @@ private fun EntryDialog(existing: Entry?, categories: List<String>, accounts: Li
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 categories.forEach { item -> FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item) }) }
             }
-            OutlinedTextField(account, { account = it }, label = { Text("Hesap (Nakit / Banka / Kart)") }, singleLine = true)
+            OutlinedTextField(account, { account = it }, label = { Text("Ödeme kanalı / banka / kart adı") }, singleLine = true)
+            val amountValue = amount.trim().replace(".", "").replace(',', '.').toDoubleOrNull() ?: 0.0
+            if (!income && account.contains("kart", ignoreCase = true)) {
+                Text("Kredi kartı harcaması", color = navy, fontWeight = FontWeight.Bold)
+                if (amountValue < 1000.0) {
+                    installment = false
+                    Text("1.000 TL altı harcamalarda taksit yapılamaz. Tek çekim uygulanır.", color = red, fontSize = 12.sp)
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Tek çekim")
+                        Switch(checked = installment, onCheckedChange = { installment = it })
+                        Text("Taksitli")
+                    }
+                    if (installment) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Taksit sayısı")
+                            listOf(2, 3, 4, 5, 6, 9, 12).forEach { n ->
+                                FilterChip(selected = installmentCount == n, onClick = { installmentCount = n }, label = { Text("$n") })
+                            }
+                        }
+                        Text("Aylık taksit: ${money(amountValue / installmentCount)}", color = teal, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 accounts.forEach { item -> FilterChip(selected = account == item, onClick = { account = item }, label = { Text(item) }) }
             }
@@ -254,7 +367,8 @@ private fun EntryDialog(existing: Entry?, categories: List<String>, accounts: Li
             val parsed = normalized.toDoubleOrNull()
             if (title.isBlank() || parsed == null || parsed <= 0) error = "Açıklama ve geçerli bir tutar girin."
             else if (parseDate(date) == null || (dueDate.isNotBlank() && parseDate(dueDate) == null)) error = "Tarihleri gg.aa.yyyy biçiminde girin."
-            else onSave(Entry(existing?.id ?: System.currentTimeMillis(), title.trim(), parsed, income, date.trim(), category.ifBlank { "Diğer" }.trim(), account.ifBlank { "Nakit" }.trim(), dueDate.trim(), paid))
+            else if (!income && account.contains("kart", ignoreCase = true) && parsed < 1000.0 && installment) error = "1.000 TL altı harcamalar taksitlendirilemez."
+            else onSave(Entry(existing?.id ?: System.currentTimeMillis(), title.trim(), parsed, income, date.trim(), category.ifBlank { "Diğer" }.trim(), account.ifBlank { "Nakit" }.trim(), dueDate.trim(), paid, if (!income && account.contains("kart", true) && installment && parsed >= 1000.0) installmentCount else 1, if (!income && account.contains("kart", true) && installment && parsed >= 1000.0) parsed / installmentCount else 0.0))
         }) { Text("Kaydet") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } })
 }
 
@@ -318,10 +432,12 @@ private fun csv(entries: List<Entry>): String {
     return out.toString()
 }
 
-private fun backupJson(entries: List<Entry>) = JSONObject().put("app", "SUAT FINANS").put("version", 3).put("entries", JSONArray().also { a -> entries.forEach { e -> a.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("income", e.income).put("date", e.date).put("category", e.category).put("account", e.account).put("dueDate", e.dueDate).put("paid", e.paid).put("planned", !e.paid)) } }).toString()
+private fun backupJson(entries: List<Entry>) = JSONObject().put("app", "SUAT FINANS").put("version", 3).put("entries", JSONArray().also { a -> entries.forEach { e -> a.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("income", e.income).put("date", e.date).put("category", e.category).put("account", e.account).put("dueDate", e.dueDate).put("paid", e.paid).put("planned", !e.paid)
+        .put("installmentCount", e.installmentCount).put("installmentMonthly", e.installmentMonthly)) } }).toString()
 
 private fun parseBackup(raw: String): List<Entry> {
     val root = JSONObject(raw)
     val a = root.optJSONArray("entries") ?: JSONArray()
-    return (0 until a.length()).map { i -> val o = a.getJSONObject(i); Entry(o.optLong("id", System.currentTimeMillis()+i), o.optString("title", "İşlem"), o.optDouble("amount", 0.0), o.optBoolean("income", false), o.optString("date", today()), o.optString("category", "Diğer"), o.optString("account", "Ana Hesap"), o.optString("dueDate", ""), o.optBoolean("paid", !o.optBoolean("planned", false))) }.sortedByDescending { it.id }
+    return (0 until a.length()).map { i -> val o = a.getJSONObject(i); Entry(o.optLong("id", System.currentTimeMillis()+i), o.optString("title", "İşlem"), o.optDouble("amount", 0.0), o.optBoolean("income", false), o.optString("date", today()), o.optString("category", "Diğer"), o.optString("account", "Ana Hesap"), o.optString("dueDate", ""), o.optBoolean("paid", !o.optBoolean("planned", false)),
+                o.optInt("installmentCount", 1), o.optDouble("installmentMonthly", 0.0)) }.sortedByDescending { it.id }
 }

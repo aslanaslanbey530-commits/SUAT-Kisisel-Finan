@@ -1,17 +1,10 @@
-# SUAT FİNANS 3.0
+# SUAT Finans 3.2
 
-Android kişisel finans yönetimi uygulaması.
+- Premium dashboard arayüzü
+- Eski `suat_finans` SharedPreferences deposuyla uyumluluk
+- Kredi kartı harcaması girişi: 1.000 TL altındaki harcamalar yalnızca tek çekim olabilir
+- 1.000 TL ve üzerindeki kart harcamalarında tek çekim / taksitli seçimi
+- Taksit sayısı ve aylık taksit tutarı kaydı
+- SSA altın-lacivert uygulama ikonu
 
-## Özellikler
-- Gelir/gider ekleme, düzenleme ve silme
-- Kategori ve hesap bazlı kayıt
-- Vade tarihi ve tahsilat/ödeme durumu
-- 7/15/30/60/90 günlük nakit akışı projeksiyonu
-- Aylık ve yıllık raporlar
-- CSV/Excel uyumlu dışa aktarma
-- JSON yedek alma ve geri yükleme
-- İsteğe bağlı PIN kilidi
-- Eski sürümün `suat_finans/entries` yerel kayıtlarını okuma
-
-## Derleme
-Android Studio ile açın veya `gradle assembleDebug` çalıştırın. APK: `app/build/outputs/apk/debug/app-debug.apk`.
+Not: Bu sürümde kart limitinin bankadan otomatik alınması veya limit mutabakatının otomatik yapılması yoktur; limit yönetimi ayrıca geliştirilmelidir. APK henüz derlenip cihazda test edilmemiştir.
