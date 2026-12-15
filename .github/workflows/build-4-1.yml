@@ -44,3 +44,5 @@ jobs:
 # Rebuild after fixing CSV escaping in 4.1 source.
 
 # Retry after CSV quoting correction.
+
+# Rebuild with Android INTERNET permission for market data.
