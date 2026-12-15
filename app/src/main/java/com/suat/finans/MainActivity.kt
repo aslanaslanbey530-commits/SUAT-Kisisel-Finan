@@ -776,12 +776,19 @@ private fun SettingsPage(pinEnabled: Boolean, biometricEnabled: Boolean, biometr
 }
 
 private fun csv(entries: List<Entry>): String {
-    fun q(s: String) = "\\"\\\"${s.replace("\\\"", "\\\"\\\"")}\\\""
-    val out = StringBuilder("\\uFEFFTarih;Açıklama;Tür;Kategori;Hesap;Tutar;Vade;Durum\\r\\n")
-    entries.forEach { e -> out.append(listOf(q(e.date), q(e.title), q(if (e.income) "Gelir" else "Gider"), q(e.category), q(e.account), e.amount.toString().replace('.', ','), q(e.dueDate), q(if (e.paid) "Tamamlandı" else "Bekliyor")).joinToString(";")).append("\\r\\n") }
+    fun q(s: String) = "\"\${s.replace("\"", "\"\"")}\""
+    val out = StringBuilder("\uFEFFTarih;Açıklama;Tür;Kategori;Hesap;Tutar;Vade;Durum\r\n")
+    entries.forEach { e ->
+        out.append(
+            listOf(
+                q(e.date), q(e.title), q(if (e.income) "Gelir" else "Gider"),
+                q(e.category), q(e.account), e.amount.toString().replace('.', ','),
+                q(e.dueDate), q(if (e.paid) "Tamamlandı" else "Bekliyor")
+            ).joinToString(";")
+        ).append("\r\n")
+    }
     return out.toString()
 }
-
 private fun backupJson(entries: List<Entry>) = JSONObject().put("app", "SUAT FINANS").put("version", 3).put("entries", JSONArray().also { a -> entries.forEach { e -> a.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("income", e.income).put("date", e.date).put("category", e.category).put("account", e.account).put("dueDate", e.dueDate).put("paid", e.paid).put("planned", !e.paid)
         .put("installmentCount", e.installmentCount).put("installmentMonthly", e.installmentMonthly)) } }).toString()
 
