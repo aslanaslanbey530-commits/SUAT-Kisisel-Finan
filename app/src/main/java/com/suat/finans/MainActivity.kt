@@ -252,22 +252,41 @@ private data class MarketRate(val code: String, val name: String, val tryValue: 
 private data class MarketSnapshot(val date: String, val rates: List<MarketRate>)
 
 private suspend fun fetchReferenceRates(): MarketSnapshot = withContext(Dispatchers.IO) {
-    val connection = (URL("https://api.frankfurter.dev/v1/latest?base=TRY&symbols=USD,EUR,GBP").openConnection() as HttpURLConnection).apply {
-        connectTimeout = 8000
-        readTimeout = 8000
-        requestMethod = "GET"
-    }
-    try {
-        val body = connection.inputStream.bufferedReader().use { it.readText() }
-        val json = JSONObject(body)
-        val rates = json.getJSONObject("rates")
-        val names = mapOf("USD" to "Amerikan Doları", "EUR" to "Euro", "GBP" to "İngiliz Sterlini")
-        val values = listOf("USD", "EUR", "GBP").mapNotNull { code ->
-            val foreignPerTry = rates.optDouble(code, 0.0)
-            if (foreignPerTry > 0.0) MarketRate(code, names[code] ?: code, 1.0 / foreignPerTry) else null
+    val endpoints = listOf(
+        "https://api.frankfurter.dev/v1/latest?base=TRY&symbols=USD,EUR,GBP",
+        "https://api.frankfurter.app/latest?from=TRY&to=USD,EUR,GBP"
+    )
+    var lastError: Exception? = null
+    for (endpoint in endpoints) {
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15000
+                readTimeout = 15000
+                requestMethod = "GET"
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "SUAT-Finans-Android/4.1")
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) throw IllegalStateException("HTTP $status: ${body.take(180)}")
+            val json = JSONObject(body)
+            val rates = json.optJSONObject("rates") ?: throw IllegalStateException("Servis yanıtında rates alanı yok.")
+            val names = mapOf("USD" to "Amerikan Doları", "EUR" to "Euro", "GBP" to "İngiliz Sterlini")
+            val values = listOf("USD", "EUR", "GBP").mapNotNull { code ->
+                val foreignPerTry = rates.optDouble(code, 0.0)
+                if (foreignPerTry > 0.0 && foreignPerTry.isFinite()) MarketRate(code, names[code] ?: code, 1.0 / foreignPerTry) else null
+            }
+            if (values.size != 3) throw IllegalStateException("Servis USD/EUR/GBP kurlarının tamamını döndürmedi.")
+            return@withContext MarketSnapshot(json.optString("date", ""), values)
+        } catch (e: Exception) {
+            lastError = e
+        } finally {
+            connection?.disconnect()
         }
-        MarketSnapshot(json.optString("date", ""), values)
-    } finally { connection.disconnect() }
+    }
+    throw IllegalStateException("Kur kaynaklarının ikisi de başarısız. ${lastError?.javaClass?.simpleName}: ${lastError?.message ?: "Bilinmeyen hata"}", lastError)
 }
 
 @Composable
@@ -281,7 +300,7 @@ private fun MarketPage(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) {
         loading = true
         try { snapshot = fetchReferenceRates(); error = "" }
-        catch (_: Exception) { error = "Kur servisine ulaşılamıyor. İnternet bağlantınızı kontrol edip yenileyin." }
+        catch (e: Exception) { error = e.message ?: "Kur servisine ulaşılamıyor. İnternet bağlantınızı kontrol edip yenileyin." }
         finally { loading = false }
     }
 
@@ -295,7 +314,7 @@ private fun MarketPage(modifier: Modifier = Modifier) {
                 IconButton(onClick = { scope.launch {
                     loading = true
                     try { snapshot = fetchReferenceRates(); error = "" }
-                    catch (_: Exception) { error = "Kur verisi alınamadı. Daha sonra tekrar deneyin." }
+                    catch (e: Exception) { error = e.message ?: "Kur verisi alınamadı. Daha sonra tekrar deneyin." }
                     finally { loading = false }
                 } }) { Icon(Icons.Default.Refresh, contentDescription = "Kurları yenile", tint = teal) }
             }
