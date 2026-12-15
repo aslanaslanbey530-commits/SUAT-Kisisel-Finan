@@ -776,7 +776,7 @@ private fun SettingsPage(pinEnabled: Boolean, biometricEnabled: Boolean, biometr
 }
 
 private fun csv(entries: List<Entry>): String {
-    fun q(s: String) = "\"\${s.replace("\"", "\"\"")}\""
+    fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
     val out = StringBuilder("\uFEFFTarih;Açıklama;Tür;Kategori;Hesap;Tutar;Vade;Durum\r\n")
     entries.forEach { e ->
         out.append(
