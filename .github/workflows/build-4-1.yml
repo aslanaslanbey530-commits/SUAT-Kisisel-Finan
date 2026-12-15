@@ -46,3 +46,5 @@ jobs:
 # Retry after CSV quoting correction.
 
 # Rebuild with Android INTERNET permission for market data.
+
+# Rebuild after adding FX provider fallback and detailed HTTP diagnostics.
