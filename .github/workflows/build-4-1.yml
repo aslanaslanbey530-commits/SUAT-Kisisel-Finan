@@ -1,4 +1,4 @@
-name: SUAT Finans 4.1 APK
+name: SUAT Finans 4.1 Signed APK
 
 on:
   push:
@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: SUAT Finans 4.1 kaynak dalını indir
+      - name: SUAT Finans kaynak dalını indir
         uses: actions/checkout@v4
         with:
           ref: feature/suat-finans-4-1
@@ -30,21 +30,36 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Debug APK derle
-        run: gradle --no-daemon assembleDebug
+      - name: Kalıcı imza anahtarını hazırla
+        env:
+          SUAT_KEYSTORE_BASE64: ${{ secrets.SUAT_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$SUAT_KEYSTORE_BASE64" || (echo "SUAT_KEYSTORE_BASE64 secret eksik"; exit 1)
+          printf '%s' "$SUAT_KEYSTORE_BASE64" | base64 --decode > app/release-key.jks
+          test -s app/release-key.jks
+          chmod 600 app/release-key.jks
 
-      - name: APK dosyasını yükle
+      - name: İmzalı Release APK derle
+        env:
+          SUAT_KEYSTORE_PASSWORD: ${{ secrets.SUAT_KEYSTORE_PASSWORD }}
+          SUAT_KEY_ALIAS: ${{ secrets.SUAT_KEY_ALIAS }}
+          SUAT_KEY_PASSWORD: ${{ secrets.SUAT_KEY_PASSWORD }}
+        run: |
+          test -n "$SUAT_KEYSTORE_PASSWORD"
+          test -n "$SUAT_KEY_ALIAS"
+          test -n "$SUAT_KEY_PASSWORD"
+          gradle --no-daemon assembleRelease
+
+      - name: APK imzasını doğrula
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+
+      - name: İmzalı APK dosyasını yükle
         uses: actions/upload-artifact@v4
         with:
-          name: SUAT-Finans-4.1-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: SUAT-Finans-4.1-Signed-APK
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
-
-# Rebuild after fixing CSV escaping in 4.1 source.
-
-# Retry after CSV quoting correction.
-
-# Rebuild with Android INTERNET permission for market data.
-
-# Rebuild after adding FX provider fallback and detailed HTTP diagnostics.
