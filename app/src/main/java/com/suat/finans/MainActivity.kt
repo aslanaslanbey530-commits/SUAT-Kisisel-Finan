@@ -789,4 +789,5 @@ private fun parseBackup(raw: String): List<Entry> {
     val root = JSONObject(raw)
     val a = root.optJSONArray("entries") ?: JSONArray()
     return (0 until a.length()).map { i -> val o = a.getJSONObject(i); Entry(o.optLong("id", System.currentTimeMillis()+i), o.optString("title", "İşlem"), o.optDouble("amount", 0.0), o.optBoolean("income", false), o.optString("date", today()), o.optString("category", "Diğer"), o.optString("account", "Ana Hesap"), o.optString("dueDate", ""), o.optBoolean("paid", !o.optBoolean("planned", false)),
-                o.optInt("installmentCount", 1), o.optDouble("installmentMonthly", 0.0)) }.sortedByDesce
+                o.optInt("installmentCount", 1), o.optDouble("installmentMonthly", 0.0)) }.sortedByDescending { it.id }
+}
