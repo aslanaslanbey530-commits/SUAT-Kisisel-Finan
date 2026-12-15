@@ -14,6 +14,23 @@ android {
         versionCode = 6
         versionName = "4.1.0"
     }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file("release-key.jks")
+            storePassword = System.getenv("SUAT_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("SUAT_KEY_ALIAS")
+            keyPassword = System.getenv("SUAT_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
+    }
+
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
