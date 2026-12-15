@@ -42,3 +42,5 @@ jobs:
           retention-days: 30
 
 # Rebuild after fixing CSV escaping in 4.1 source.
+
+# Retry after CSV quoting correction.
