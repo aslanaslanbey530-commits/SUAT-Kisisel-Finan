@@ -16,3 +16,5 @@ The app continues to use the existing `suat_finans` preferences and `entries` JS
 
 
 Dashboard UI refresh for SUAT Finans 4.1 is maintained on `feature/suat-finans-4-1`.
+
+Dashboard visual refresh trigger: 2026-12-16T19:29:54.641Z
