@@ -237,6 +237,7 @@ private fun FinanceApp() {
                 NavigationBarItem(selected = page == 3, onClick = { page = 3 }, icon = { Icon(Icons.Default.CreditCard, null) }, label = { Text("Kartlar") })
                 NavigationBarItem(selected = page == 4, onClick = { page = 4 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Ayarlar") })
                 NavigationBarItem(selected = page == 5, onClick = { page = 5 }, icon = { Icon(Icons.Default.CurrencyExchange, null) }, label = { Text("Piyasa") })
+                NavigationBarItem(selected = page == 6, onClick = { page = 6 }, icon = { Icon(Icons.Default.AccountBalance, null) }, label = { Text("Banka & Borç") })
             } },
             floatingActionButton = { if (page <= 1) FloatingActionButton(onClick = { editing = null; showForm = true }) { Icon(Icons.Default.Add, "İşlem ekle") } }
         ) { padding ->
@@ -249,6 +250,7 @@ private fun FinanceApp() {
                     storePin(context, newPin); pinEnabled = newPin.isNotBlank(); context.getSharedPreferences("suat_finans", 0).edit().putBoolean("security_setup_done", true).apply(); message = if (newPin.isBlank()) "PIN kilidi kapatıldı." else "PIN güvenli şekilde kaydedildi."
                 }, onBiometricChange = { enabled -> biometricEnabled = enabled; context.getSharedPreferences("suat_finans", 0).edit().putBoolean("biometric_enabled", enabled).apply() }, onExport = { exportCsv.launch("suat-finans-rapor.csv") }, onBackup = { backup.launch("suat-finans-yedek.json") }, onRestore = { restore.launch(arrayOf("application/json", "text/json", "*/*")) }, onUpdate = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/aslanaslanbey530-commits/SUAT-Kisisel-Finan/releases/latest"))) }, modifier = Modifier.padding(padding))
                 5 -> MarketPage(Modifier.padding(padding))
+                6 -> BankFinancePage(context, Modifier.padding(padding))
             }
         }
         if (showForm) EntryDialog(editing, categories = (listOf("Maaş", "Kira", "Kredi", "Fatura", "Market", "Ulaşım", "Sağlık", "Eğitim", "Diğer") + entries.map { it.category }).distinct(), accounts = (listOf("Nakit", "Banka", "Kredi Kartı") + entries.map { it.account }).distinct(), onDismiss = { showForm = false }, onSave = { entry ->
