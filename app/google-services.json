@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "770959663074",
+    "project_id": "suat-finans",
+    "storage_bucket": "suat-finans.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:770959663074:android:ab83d04878d990fa6163bb",
+        "android_client_info": {
+          "package_name": "com.suat.finans"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyARGUoZaZZMFWKASGY45X1dfaYGGnFEqw8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
