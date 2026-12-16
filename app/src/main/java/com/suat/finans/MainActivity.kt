@@ -569,7 +569,7 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
                 Text("Bekleyen vadeli işlem bulunmuyor.", Modifier.padding(16.dp), color = secondary, fontSize = 12.sp)
             }
         }
-        items(upcoming.take(5), key = { "due-${it.id}" }) { EntryCard(it, onEdit = { onEdit(it) }, onDelete = null) }
+        items(upcoming.take(5), key = { "due-${it.id}" }) { DashboardEntryRow(it, onClick = { onEdit(it) }, card = card, dark = dark, secondary = secondary, green = green, orange = orange) }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Son işlemler", color = dark, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -581,7 +581,67 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
                 Text("İlk gelir veya giderini + düğmesiyle ekleyebilirsin.", Modifier.padding(16.dp), color = secondary, fontSize = 12.sp)
             }
         }
-        items(entries.take(5), key = { "recent-${it.id}" }) { EntryCard(it, onEdit = { onEdit(it) }, onDelete = null) }
+        items(entries.take(5), key = { "recent-${it.id}" }) { DashboardEntryRow(it, onClick = { onEdit(it) }, card = card, dark = dark, secondary = secondary, green = green, orange = orange) }
+    }
+}
+
+@Composable
+private fun DashboardEntryRow(
+    entry: Entry,
+    onClick: () -> Unit,
+    card: Color,
+    dark: Color,
+    secondary: Color,
+    green: Color,
+    orange: Color
+) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(17.dp),
+        colors = CardDefaults.cardColors(containerColor = card),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = if (entry.income) Color(0xFFE2F0E7) else Color(0xFFF5E8DF)
+            ) {
+                Icon(
+                    if (entry.income) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                    contentDescription = if (entry.income) "Gelir" else "Gider",
+                    tint = if (entry.income) green else orange,
+                    modifier = Modifier.padding(10.dp).size(18.dp)
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(entry.title, color = dark, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(
+                    listOf(entry.date, entry.category, entry.account).filter { it.isNotBlank() }.joinToString(" · "),
+                    color = secondary,
+                    fontSize = 10.sp,
+                    maxLines = 1
+                )
+                if (entry.dueDate.isNotBlank() && !entry.paid) {
+                    Text("Vade: ${entry.dueDate}", color = orange, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    (if (entry.income) "+" else "−") + money(entry.amount),
+                    color = if (entry.income) green else orange,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1
+                )
+                Text(if (entry.paid) "Tamamlandı" else "Bekliyor", color = secondary, fontSize = 9.sp)
+            }
+            Icon(Icons.Default.ChevronRight, contentDescription = "Detay", tint = secondary, modifier = Modifier.size(16.dp))
+        }
     }
 }
 
