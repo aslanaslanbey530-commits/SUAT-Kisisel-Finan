@@ -107,7 +107,17 @@ private fun datePickerMillis(s: String): Long {
 private fun dateFromPickerMillis(millis: Long): String = SimpleDateFormat("dd.MM.yyyy", tr).apply {
     timeZone = TimeZone.getTimeZone("UTC")
 }.format(Date(millis))
-private fun daysBetween(date: String): Int? = parseDate(date)?.let { ((it.time - System.currentTimeMillis()) / 86400000L).toInt() }
+private fun daysBetween(date: String): Int? {
+    val parsed = parseDate(date) ?: return null
+    val target = Calendar.getInstance().apply {
+        time = parsed
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }
+    val current = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }
+    return ((target.timeInMillis - current.timeInMillis) / 86400000L).toInt()
+}
 
 private fun load(context: Context): List<Entry> {
     val raw = context.getSharedPreferences("suat_finans", Context.MODE_PRIVATE).getString("entries", "[]") ?: "[]"
@@ -532,15 +542,15 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("İLERİ TARİHLİ NET HAREKET", color = dark, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                        Text("Bekleyen kayıtların net hareket tahmini · banka bakiyesi değildir", color = secondary, fontSize = 10.sp)
+                        Text("BEKLEYEN İŞLEMLERİN NET ETKİSİ", color = dark, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Her vadede yalnızca bekleyen kayıtların toplam etkisi · nakit bakiyesi değildir", color = secondary, fontSize = 10.sp)
                     }
                     Icon(Icons.Default.BarChart, null, tint = green)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(7, 15, 30, 60, 90).forEach { horizon ->
                         val movement = planned.filter { (daysBetween(it.dueDate) ?: Int.MAX_VALUE) in 0..horizon }.sumOf { if (it.income) it.amount else -it.amount }
-                        val projected = balance + movement
+                        val projected = movement
                         Card(Modifier.weight(1f), shape = RoundedCornerShape(13.dp), colors = CardDefaults.cardColors(containerColor = card), elevation = CardDefaults.cardElevation(0.dp)) {
                             Column(Modifier.fillMaxWidth().padding(vertical = 11.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("${horizon}G", color = secondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
