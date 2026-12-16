@@ -1,6 +1,7 @@
 package com.suat.finans
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.biometric.BiometricManager
@@ -236,7 +237,7 @@ private fun FinanceApp() {
                 3 -> CardsPage(entries, Modifier.padding(padding))
                 4 -> SettingsPage(pinEnabled, biometricEnabled, biometricAvailable, onSetPin = { newPin ->
                     storePin(context, newPin); pinEnabled = newPin.isNotBlank(); context.getSharedPreferences("suat_finans", 0).edit().putBoolean("security_setup_done", true).apply(); message = if (newPin.isBlank()) "PIN kilidi kapatıldı." else "PIN güvenli şekilde kaydedildi."
-                }, onBiometricChange = { enabled -> biometricEnabled = enabled; context.getSharedPreferences("suat_finans", 0).edit().putBoolean("biometric_enabled", enabled).apply() }, onExport = { exportCsv.launch("suat-finans-rapor.csv") }, onBackup = { backup.launch("suat-finans-yedek.json") }, onRestore = { restore.launch(arrayOf("application/json", "text/json", "*/*")) }, modifier = Modifier.padding(padding))
+                }, onBiometricChange = { enabled -> biometricEnabled = enabled; context.getSharedPreferences("suat_finans", 0).edit().putBoolean("biometric_enabled", enabled).apply() }, onExport = { exportCsv.launch("suat-finans-rapor.csv") }, onBackup = { backup.launch("suat-finans-yedek.json") }, onRestore = { restore.launch(arrayOf("application/json", "text/json", "*/*")) }, onUpdate = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/aslanaslanbey530-commits/SUAT-Kisisel-Finan/releases/latest"))) }, modifier = Modifier.padding(padding))
                 5 -> MarketPage(Modifier.padding(padding))
             }
         }
@@ -248,6 +249,31 @@ private fun FinanceApp() {
     }
 }
 
+
+private data class MarketAsset(val symbol: String, val name: String, val priceTry: Double, val unit: String)
+private suspend fun fetchLiveAssets(): List<MarketAsset> = withContext(Dispatchers.IO) {
+    fun json(url: String): JSONObject {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 12000; c.readTimeout = 12000
+            c.setRequestProperty("Accept", "application/json")
+            val status = c.responseCode
+            val body = (if (status in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) throw IllegalStateException("HTTP $status")
+            return JSONObject(body)
+        } finally { c.disconnect() }
+    }
+    val usdTry = json("https://api.frankfurter.dev/v1/latest?base=USD&symbols=TRY").getJSONObject("rates").getDouble("TRY")
+    val xauUsd = json("https://api.gold-api.com/price/XAU").optDouble("price", 0.0)
+    if (xauUsd <= 0.0) throw IllegalStateException("Altın fiyatı alınamadı")
+    val crypto = json("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=try")
+    val result = mutableListOf(MarketAsset("XAU/GRAM", "24 ayar teorik gram altın", xauUsd * usdTry / 31.1034768, "TL / gram"))
+    listOf(Triple("bitcoin", "BTC", "Bitcoin"), Triple("ethereum", "ETH", "Ethereum"), Triple("solana", "SOL", "Solana")).forEach { (id, symbol, name) ->
+        val v = crypto.optJSONObject(id)?.optDouble("try", 0.0) ?: 0.0
+        if (v > 0) result.add(MarketAsset(symbol, name, v, "TL"))
+    }
+    result
+}
 
 private data class MarketRate(val code: String, val name: String, val tryValue: Double)
 private data class MarketSnapshot(val date: String, val rates: List<MarketRate>)
@@ -293,82 +319,50 @@ private suspend fun fetchReferenceRates(): MarketSnapshot = withContext(Dispatch
 @Composable
 private fun MarketPage(modifier: Modifier = Modifier) {
     var snapshot by remember { mutableStateOf<MarketSnapshot?>(null) }
+    var assets by remember { mutableStateOf<List<MarketAsset>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf("Döviz") }
+    var selected by remember { mutableStateOf("Genel") }
     val scope = rememberCoroutineScope()
-
-    LaunchedEffect(Unit) {
-        loading = true
-        try { snapshot = fetchReferenceRates(); error = "" }
-        catch (e: Exception) { error = e.message ?: "Kur servisine ulaşılamıyor. İnternet bağlantınızı kontrol edip yenileyin." }
+    suspend fun refresh() {
+        loading = true; error = ""
+        try { snapshot = fetchReferenceRates(); assets = fetchLiveAssets() }
+        catch (e: Exception) { error = "Piyasa verisi alınamadı: ${e.message ?: "Bağlantıyı kontrol edin."}" }
         finally { loading = false }
     }
-
+    LaunchedEffect(Unit) { refresh() }
     LazyColumn(modifier.fillMaxSize().background(pale).padding(horizontal = 16.dp), contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text("PİYASA TAKİP", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = ink)
-                    Text("Döviz referans kurları", fontSize = 11.sp, color = muted)
+        item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column { Text("PİYASA TAKİP", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = ink); Text("Döviz · Altın · Kripto", fontSize = 11.sp, color = muted) }
+            IconButton(onClick = { scope.launch { refresh() } }, enabled = !loading) { Icon(Icons.Default.Refresh, "Piyasayı yenile", tint = teal) }
+        } }
+        item { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Genel", "Döviz", "Altın", "Kripto").forEach { tab -> FilterChip(selected == tab, { selected = tab }, label = { Text(tab) }) } } }
+        if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = teal) }
+        if (error.isNotBlank()) item { Text(error, color = red, fontSize = 12.sp) }
+        if (selected == "Genel" || selected == "Döviz") {
+            item { Text("DÖVİZ · ECB REFERANS KURU", color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+            items(snapshot?.rates ?: emptyList()) { rate -> Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(rate.code, color = teal, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
+                    Column(Modifier.weight(1f)) { Text(rate.name, color = ink, fontWeight = FontWeight.SemiBold); Text("1 ${rate.code} / TRY · ${snapshot?.date ?: ""}", color = muted, fontSize = 10.sp) }
+                    Text(money(rate.tryValue), color = ink, fontWeight = FontWeight.Bold)
                 }
-                IconButton(onClick = { scope.launch {
-                    loading = true
-                    try { snapshot = fetchReferenceRates(); error = "" }
-                    catch (e: Exception) { error = e.message ?: "Kur verisi alınamadı. Daha sonra tekrar deneyin." }
-                    finally { loading = false }
-                } }) { Icon(Icons.Default.Refresh, contentDescription = "Kurları yenile", tint = teal) }
-            }
+            } }
         }
-        item {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Genel", "Döviz", "Altın", "Kripto", "Emtia", "Favoriler").forEach { tab ->
-                    FilterChip(selected = selected == tab, onClick = { selected = tab }, label = { Text(tab) })
+        if (selected == "Genel" || selected == "Altın" || selected == "Kripto") {
+            item { Text(if (selected == "Kripto") "KRİPTO PARALAR" else "ALTIN", color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+            val shown = assets.filter { if (selected == "Altın") it.symbol == "XAU/GRAM" else if (selected == "Kripto") it.symbol != "XAU/GRAM" else true }
+            items(shown) { asset -> Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(asset.name, color = ink, fontWeight = FontWeight.SemiBold); Text(asset.symbol + " · " + asset.unit, color = muted, fontSize = 10.sp) }
+                    Text(money(asset.priceTry), color = gold, fontWeight = FontWeight.Bold)
                 }
-            }
+            } }
         }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("VERİ KAYNAĞI", color = teal, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                    Text("Frankfurter · ECB referans kuru", color = ink, fontWeight = FontWeight.SemiBold)
-                    Text("Bunlar anlık serbest piyasa alış/satış fiyatı değildir; günlük referans kurudur. Gün içi değişim yüzdesi ve banka makası sunulmaz.", color = muted, fontSize = 11.sp)
-                    Text("Veri tarihi: ${snapshot?.date ?: "Henüz alınmadı"}", color = muted, fontSize = 11.sp)
-                }
-            }
-        }
-        if (selected == "Döviz" || selected == "Genel" || selected == "Favoriler") {
-            if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = teal) }
-            if (error.isNotBlank()) item { Text(error, color = red, fontSize = 12.sp) }
-            items(snapshot?.rates ?: emptyList()) { rate ->
-                Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(18.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFF20314A)) {
-                            Text(rate.code, Modifier.padding(horizontal = 12.dp, vertical = 10.dp), color = teal, fontWeight = FontWeight.Bold)
-                        }
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(rate.name, color = ink, fontWeight = FontWeight.SemiBold)
-                            Text("1 ${rate.code} / TRY", color = muted, fontSize = 11.sp)
-                        }
-                        Text(money(rate.tryValue), color = ink, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        } else {
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(18.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("$selected takibi", color = ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Text("Bu kategori için doğrulanmış veri sağlayıcısı henüz bağlanmadı. Yanlış veya örnek fiyat gösterilmez.", color = muted, fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-        item { Text("Bu ekran yatırım tavsiyesi vermez. Veri sağlayıcısının yayın takvimine bağlıdır.", color = muted, fontSize = 10.sp) }
+        item { Text("Altın: ons fiyatından teorik gram TL hesaplamasıdır; kuyumcu alış/satış fiyatı değildir. Döviz: ECB referans kuru. Kripto: CoinGecko spot fiyatı. Yatırım tavsiyesi değildir.", color = muted, fontSize = 10.sp) }
     }
 }
 
-@Composable
 private fun PinSetupScreen(onSave: (String) -> Unit) {
     var pin by remember { mutableStateOf("") }; var confirm by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }
     AuthPanel(title = "İlk Kurulum", subtitle = "SUAT Finans için 6 haneli PIN belirleyin.") {
@@ -746,7 +740,7 @@ private fun EntryCard(e: Entry, onEdit: () -> Unit, onDelete: (() -> Unit)?) {
             Text(e.title, fontWeight = FontWeight.SemiBold)
             Text("${e.date}  •  ${e.category}  •  ${e.account}", color = Color.Gray, fontSize = 11.sp)
             if (e.installmentCount > 1) Text("${e.installmentCount} taksit · aylık ${money(e.installmentMonthly)}", color = teal, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            if (e.dueDate.isNotBlank()) Text("Vade: ${e.dueDate} · ${if (e.paid) "Tamamlandı" else "Bekliyor"}", color = if (e.paid) teal else red, fontSize = 11.sp)
+            if (e.dueDate.isNotBlank()) Text("${if (e.income) if (e.paid) "Tahsil edildi" else "Tahsilat bekliyor" else if (e.paid) "Tediye edildi" else "Tediye bekliyor"}${if (e.dueDate.isNotBlank()) " · Vade: ${e.dueDate}" else ""}", color = if (e.paid) teal else red, fontSize = 11.sp)
         }
         Text((if (e.income) "+" else "−") + money(e.amount), color = if (e.income) teal else red, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Düzenle") }
@@ -811,7 +805,7 @@ private fun EntryDialog(existing: Entry?, categories: List<String>, accounts: Li
                 accounts.forEach { item -> FilterChip(selected = account == item, onClick = { account = item }, label = { Text(item) }) }
             }
             OutlinedTextField(dueDate, { dueDate = it }, label = { Text("Vade tarihi (isteğe bağlı)") }, singleLine = true)
-            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = paid, onCheckedChange = { paid = it }); Text("Ödendi / tahsil edildi") }
+            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = paid, onCheckedChange = { paid = it }); Text(if (income) "Tahsil edildi" else "Tediye edildi") }
             if (error.isNotBlank()) Text(error, color = red, fontSize = 12.sp)
         } }, confirmButton = { TextButton(onClick = {
             val normalized = amount.trim().replace(".", "").replace(',', '.')
@@ -848,12 +842,13 @@ private fun Reports(entries: List<Entry>, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SettingsPage(pinEnabled: Boolean, biometricEnabled: Boolean, biometricAvailable: Boolean, onSetPin: (String) -> Unit, onBiometricChange: (Boolean) -> Unit, onExport: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit, modifier: Modifier = Modifier) {
+private fun SettingsPage(pinEnabled: Boolean, biometricEnabled: Boolean, biometricAvailable: Boolean, onSetPin: (String) -> Unit, onBiometricChange: (Boolean) -> Unit, onExport: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit, onUpdate: () -> Unit, modifier: Modifier = Modifier) {
     var newPin by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Ayarlar ve veri güvenliği", fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+        item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("UYGULAMA GÜNCELLEMESİ", fontWeight = FontWeight.Bold); Text("Yeni sürümü kontrol edip indirme sayfasını açın.", color = muted, fontSize = 12.sp); Button(onClick = onUpdate, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Güncellemeyi kontrol et") } } } }
         item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("PIN kilidi", fontWeight = FontWeight.Bold)
             Text(if (pinEnabled) "PIN koruması açık." else "PIN koruması kapalı.", color = Color.Gray)
