@@ -11,8 +11,8 @@ android {
         applicationId = "com.suat.finans"
         minSdk = 23
         targetSdk = 35
-        versionCode = 6
-        versionName = "4.1.0"
+        versionCode = 7
+        versionName = "4.2.0"
     }
 
     signingConfigs {
