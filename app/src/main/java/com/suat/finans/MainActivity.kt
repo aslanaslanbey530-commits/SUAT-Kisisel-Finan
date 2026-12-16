@@ -451,7 +451,7 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
             Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = dark), elevation = CardDefaults.cardElevation(0.dp)) {
                 Column(Modifier.fillMaxWidth().padding(21.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("TOPLAM NET BAKİYE", color = Color.White.copy(.68f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                        Text("KAYITLI NET HAREKET", color = Color.White.copy(.68f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                         Surface(color = green, shape = RoundedCornerShape(50)) {
                             Text("BUGÜN", Modifier.padding(horizontal = 11.dp, vertical = 6.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         }
@@ -468,6 +468,19 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
                             Text(money(expense), color = Color(0xFFFFB69A), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                }
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE9EFE8)), elevation = CardDefaults.cardElevation(0.dp)) {
+                Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("SUAT FİNANS · KARAR DESTEĞİ", color = dark, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Asgari nakit hedefin: 20.000 TL", color = Color(0xFF9A542D), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Şu an gerçek banka/nakit bakiyesi tanımlı değil. Bu nedenle 20.000 TL sınırının aşılıp aşılmadığı güvenilir biçimde hesaplanamıyor.", color = dark, fontSize = 12.sp)
+                    Text("Sonraki adım: Banka ve nakit hesaplarının açılış bakiyelerini gir. Ardından 7/15/30/60/90 günlük nakit riski, ilk açık tarihi ve ödeme öncelikleri hesaplanabilir.", color = secondary, fontSize = 11.sp)
+                    if (overdue.isNotEmpty()) Text("ÖNCELİKLİ UYARI: ${overdue.size} vadesi geçmiş kayıt var. Tahsilat/ödeme durumlarını kontrol et.", color = Color(0xFFB64A3B), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    else if (upcoming.isNotEmpty()) Text("TAKİP: ${upcoming.size} vadeli işlem bekliyor. Yaklaşan tahsilat ve ödemeleri kontrol et.", color = Color(0xFF8A5B22), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    else Text("Şu an vade tarihi girilmiş bekleyen işlem bulunmuyor.", color = secondary, fontSize = 11.sp)
                 }
             }
         }
@@ -493,7 +506,7 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
         item {
             Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = card), elevation = CardDefaults.cardElevation(0.dp)) {
                 Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                    Text("Gelir ve gider dengesi", color = dark, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("Kayıtlı gelir ve gider dengesi", color = dark, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Gelir", color = secondary, fontSize = 11.sp)
@@ -519,8 +532,8 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("İLERİ TARİHLİ NAKİT", color = dark, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                        Text("Bekleyen işlemlerin tahmini etkisi", color = secondary, fontSize = 10.sp)
+                        Text("İLERİ TARİHLİ NET HAREKET", color = dark, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Bekleyen kayıtların net hareket tahmini · banka bakiyesi değildir", color = secondary, fontSize = 10.sp)
                     }
                     Icon(Icons.Default.BarChart, null, tint = green)
                 }
