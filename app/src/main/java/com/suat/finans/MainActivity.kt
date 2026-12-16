@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -183,6 +184,8 @@ private fun FinanceApp() {
     val context = LocalContext.current
     var entries by remember { mutableStateOf(load(context)) }
     var page by remember { mutableIntStateOf(0) }
+    val prefs = context.getSharedPreferences("suat_finans", Context.MODE_PRIVATE)
+    var fontScale by remember { mutableFloatStateOf(prefs.getFloat("font_scale", 1.0f)) }
     var editing by remember { mutableStateOf<Entry?>(null) }
     var showForm by remember { mutableStateOf(false) }
     var pinEnabled by remember { mutableStateOf(pinConfigured(context)) }
@@ -229,6 +232,7 @@ private fun FinanceApp() {
             }
             return@MaterialTheme
         }
+        CompositionLocalProvider(LocalDensity provides LocalDensity.current.copy(fontScale = fontScale)) {
         Scaffold(
             topBar = { TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = pale, titleContentColor = ink), title = { Column { Text("SUAT FİNANS", fontWeight = FontWeight.ExtraBold, letterSpacing = 1.8.sp, color = ink); Text("SSA PREMIUM FINANCE", fontSize = 10.sp, color = muted, letterSpacing = 1.5.sp) } }) },
             bottomBar = { NavigationBar(containerColor = Color(0xFF11182A), contentColor = ink) {
@@ -247,12 +251,13 @@ private fun FinanceApp() {
                 1 -> Transactions(entries, Modifier.padding(padding), onEdit = { editing = it; showForm = true }, onDelete = { e -> entries = entries.filterNot { it.id == e.id }; save(context, entries) })
                 2 -> Reports(entries, Modifier.padding(padding))
                 3 -> CardsPage(entries, Modifier.padding(padding))
-                4 -> SettingsPage(pinEnabled, biometricEnabled, biometricAvailable, onSetPin = { newPin ->
+                4 -> SettingsPage(pinEnabled, biometricEnabled, biometricAvailable, fontScale = fontScale, onFontScaleChange = { scale -> fontScale = scale; prefs.edit().putFloat("font_scale", scale).apply() }, onSetPin = { newPin ->
                     storePin(context, newPin); pinEnabled = newPin.isNotBlank(); context.getSharedPreferences("suat_finans", 0).edit().putBoolean("security_setup_done", true).apply(); message = if (newPin.isBlank()) "PIN kilidi kapatıldı." else "PIN güvenli şekilde kaydedildi."
                 }, onBiometricChange = { enabled -> biometricEnabled = enabled; context.getSharedPreferences("suat_finans", 0).edit().putBoolean("biometric_enabled", enabled).apply() }, onExport = { exportCsv.launch("suat-finans-rapor.csv") }, onBackup = { backup.launch("suat-finans-yedek.json") }, onRestore = { restore.launch(arrayOf("application/json", "text/json", "*/*")) }, onUpdate = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/aslanaslanbey530-commits/SUAT-Kisisel-Finan/releases/latest"))) }, modifier = Modifier.padding(padding))
                 5 -> MarketPage(Modifier.padding(padding))
                 6 -> BankFinancePage(context, Modifier.padding(padding))
             }
+        }
         }
         if (showForm) EntryDialog(editing, categories = (listOf("Maaş", "Kira", "Kredi", "Fatura", "Market", "Ulaşım", "Sağlık", "Eğitim", "Diğer") + entries.map { it.category }).distinct(), accounts = (listOf("Nakit", "Banka", "Kredi Kartı") + entries.map { it.account }).distinct(), onDismiss = { showForm = false }, onSave = { entry ->
             entries = if (editing == null) listOf(entry) + entries else entries.map { if (it.id == entry.id) entry else it }
@@ -869,12 +874,21 @@ private fun Reports(entries: List<Entry>, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SettingsPage(pinEnabled: Boolean, biometricEnabled: Boolean, biometricAvailable: Boolean, onSetPin: (String) -> Unit, onBiometricChange: (Boolean) -> Unit, onExport: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit, onUpdate: () -> Unit, modifier: Modifier = Modifier) {
+private fun SettingsPage(pinEnabled: Boolean, biometricEnabled: Boolean, biometricAvailable: Boolean, fontScale: Float, onFontScaleChange: (Float) -> Unit, onSetPin: (String) -> Unit, onBiometricChange: (Boolean) -> Unit, onExport: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit, onUpdate: () -> Unit, modifier: Modifier = Modifier) {
     var newPin by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Ayarlar ve veri güvenliği", fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+        item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Yazı boyutu", fontWeight = FontWeight.Bold)
+            Text("Uygulamadaki yazıların genel boyutunu ayarlayın.", color = muted, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Küçük" to 0.85f, "Normal" to 1.0f, "Büyük" to 1.15f, "Çok büyük" to 1.30f).forEach { (label, scale) ->
+                    FilterChip(selected = fontScale == scale, onClick = { onFontScaleChange(scale) }, label = { Text(label) })
+                }
+            }
+        } } }
         item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("UYGULAMA GÜNCELLEMESİ", fontWeight = FontWeight.Bold); Text("Yeni sürümü kontrol edip indirme sayfasını açın.", color = muted, fontSize = 12.sp); Button(onClick = onUpdate, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Güncellemeyi kontrol et") } } } }
         item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("PIN kilidi", fontWeight = FontWeight.Bold)
