@@ -545,7 +545,7 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
                             Text("Gider", color = muted, fontSize = 11.sp)
                             Text(money(expense), color = ink, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
                             Box(Modifier.fillMaxWidth().height(9.dp).background(Color(0xFF29334A), RoundedCornerShape(20.dp))) {
-                                Box(Modifier.fillMaxWidth((expense / maxFlow).toFloat().coerceIn(0f,1f)).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFFFF9B83, red))), RoundedCornerShape(20.dp)))
+                                Box(Modifier.fillMaxWidth((expense / maxFlow).toFloat().coerceIn(0f,1f)).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFFFF9B83), red)), RoundedCornerShape(20.dp)))
                             }
                         }
                     }
