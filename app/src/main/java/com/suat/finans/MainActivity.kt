@@ -201,7 +201,7 @@ private fun AuthGate(content: @Composable () -> Unit) {
     if (user != null && auth.currentUser?.isEmailVerified == true) { content(); return }
     MaterialTheme(colorScheme = darkColorScheme(primary = teal, secondary = gold, background = pale, surface = panel, onBackground = ink, onSurface = ink)) {
         Column(Modifier.fillMaxSize().background(navy).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("SUAT FİNANS", color = teal, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Text("FİNANSÇIM", color = teal, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(8.dp))
             Text(if (registering) "Yeni kullanıcı kaydı" else "Güvenli hesap girişi", color = ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(18.dp))
@@ -275,7 +275,7 @@ private fun FinanceApp() {
     }
     fun launchBiometric() {
         val prompt = biometricPrompt ?: run { message = "Biyometrik giriş kullanılamıyor."; return }
-        val info = BiometricPrompt.PromptInfo.Builder().setTitle("SUAT FİNANS güvenli giriş")
+        val info = BiometricPrompt.PromptInfo.Builder().setTitle("FİNANSÇIM güvenli giriş")
             .setSubtitle("Parmak izi veya cihaz biyometrisiyle doğrulayın")
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL).build()
         prompt.authenticate(info)
@@ -303,7 +303,7 @@ private fun FinanceApp() {
         }
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
         Scaffold(
-            topBar = { TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = pale, titleContentColor = ink), title = { Column { Text("SUAT FİNANS", fontWeight = FontWeight.ExtraBold, letterSpacing = 1.8.sp, color = ink); Text("SSA PREMIUM FINANCE", fontSize = 10.sp, color = muted, letterSpacing = 1.5.sp) } }) },
+            topBar = { TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = pale, titleContentColor = ink), title = { Column { Text("FİNANSÇIM", fontWeight = FontWeight.ExtraBold, letterSpacing = 1.8.sp, color = ink); Text("SSA PREMIUM FINANCE", fontSize = 10.sp, color = muted, letterSpacing = 1.5.sp) } }) },
             bottomBar = { NavigationBar(containerColor = Color(0xFF11182A), contentColor = ink) {
                 NavigationBarItem(selected = page == 0, onClick = { page = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Özet") })
                 NavigationBarItem(selected = page == 1, onClick = { page = 1 }, icon = { Icon(Icons.Default.ReceiptLong, null) }, label = { Text("İşlemler") })
@@ -463,7 +463,7 @@ private fun PinSetupScreen(onSave: (String) -> Unit) {
 
 @Composable
 private fun LockScreen(value: String, onValue: (String) -> Unit, onUnlock: (String) -> Unit, biometric: Boolean, onBiometric: () -> Unit, error: String) {
-    AuthPanel(title = "Güvenli Giriş", subtitle = "SUAT FİNANS · SSA PREMIUM") {
+    AuthPanel(title = "Güvenli Giriş", subtitle = "FİNANSÇIM · SSA PREMIUM") {
         Icon(Icons.Default.Lock, null, tint = teal, modifier = Modifier.size(38.dp))
         Text("PIN Kodunu Girin", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         OutlinedTextField(value, { onValue(it.filter(Char::isDigit).take(8)) }, label = { Text("PIN kodu") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
@@ -479,7 +479,7 @@ private fun AuthPanel(title: String, subtitle: String, content: @Composable Colu
         Card(colors = CardDefaults.cardColors(containerColor = panel.copy(alpha = .96f)), shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp), content = {
                 Text("SSA", fontSize = 42.sp, fontWeight = FontWeight.Black, color = teal)
-                Text("SUAT FİNANS 4.0", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = ink)
+                Text("FİNANSÇIM 4.0", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = ink)
                 Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ink)
                 Text(subtitle, color = muted, fontSize = 12.sp)
                 content()
@@ -561,7 +561,7 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
         item {
             Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE9EFE8)), elevation = CardDefaults.cardElevation(0.dp)) {
                 Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("SUAT FİNANS · KARAR DESTEĞİ", color = dark, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("FİNANSÇIM · KARAR DESTEĞİ", color = dark, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                     Text("Asgari nakit hedefin: 20.000 TL", color = Color(0xFF9A542D), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                     Text("Şu an gerçek banka/nakit bakiyesi tanımlı değil. Bu nedenle 20.000 TL sınırının aşılıp aşılmadığı güvenilir biçimde hesaplanamıyor.", color = dark, fontSize = 12.sp)
                     Text("Sonraki adım: Banka ve nakit hesaplarının açılış bakiyelerini gir. Ardından 7/15/30/60/90 günlük nakit riski, ilk açık tarihi ve ödeme öncelikleri hesaplanabilir.", color = secondary, fontSize = 11.sp)
@@ -776,7 +776,7 @@ private fun CardsPage(entries: List<Entry>, modifier: Modifier = Modifier) {
             Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF172A4D), Color(0xFF26336A), Color(0xFF087F83))), RoundedCornerShape(26.dp)).padding(22.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("SUAT FİNANS · PREMIUM", color = Color.White.copy(.8f), fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                        Text("FİNANSÇIM · PREMIUM", color = Color.White.copy(.8f), fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
                         Icon(Icons.Default.CreditCard, null, tint = Color.White, modifier = Modifier.size(25.dp))
                     }
                     Text("KART HARCAMALARI", color = Color.White.copy(.72f), fontSize = 10.sp, letterSpacing = 1.5.sp)
@@ -994,7 +994,7 @@ private fun csv(entries: List<Entry>): String {
     return out.toString()
 }
 
-private fun backupJson(entries: List<Entry>) = JSONObject().put("app", "SUAT FINANS").put("version", 3).put("entries", JSONArray().also { a -> entries.forEach { e -> a.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("income", e.income).put("date", e.date).put("category", e.category).put("account", e.account).put("dueDate", e.dueDate).put("paid", e.paid).put("planned", !e.paid)
+private fun backupJson(entries: List<Entry>) = JSONObject().put("app", "FİNANSÇIM").put("version", 3).put("entries", JSONArray().also { a -> entries.forEach { e -> a.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("income", e.income).put("date", e.date).put("category", e.category).put("account", e.account).put("dueDate", e.dueDate).put("paid", e.paid).put("planned", !e.paid)
         .put("installmentCount", e.installmentCount).put("installmentMonthly", e.installmentMonthly)) } }).toString()
 
 private fun parseBackup(raw: String): List<Entry> {
