@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Delete
@@ -772,77 +773,12 @@ private fun EntryDialog(existing: Entry?, categories: List<String>, accounts: Li
     var installment by remember(existing) { mutableStateOf((existing?.installmentCount ?: 1) > 1) }
     var installmentCount by remember(existing) { mutableIntStateOf(existing?.installmentCount ?: 2) }
     var error by remember { mutableStateOf("") }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var typeChosen by remember(existing) { mutableStateOf(existing != null) }
-
-    if (existing == null && !typeChosen) {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("Yeni işlem") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Hangi işlem türünü eklemek istiyorsunuz?")
-                    Button(
-                        onClick = { income = true; typeChosen = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = teal, contentColor = navy)
-                    ) {
-                        Icon(Icons.Filled.ArrowDownward, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("GELİR EKLE")
-                    }
-                    Button(
-                        onClick = { income = false; typeChosen = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB84B67))
-                    ) {
-                        Icon(Icons.Filled.ArrowUpward, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("GİDER EKLE")
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } }
-        )
-    } else {
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Yeni işlem" else "İşlemi düzenle") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("İşlem türü:", color = Color.Gray)
-                FilterChip(selected = income, onClick = { income = true }, label = { Text("Gelir") })
-                FilterChip(selected = !income, onClick = { income = false }, label = { Text("Gider") })
-            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { FilterChip(selected = income, onClick = { income = true }, label = { Text("Gelir") }); FilterChip(selected = !income, onClick = { income = false }, label = { Text("Gider") }) }
             OutlinedTextField(title, { title = it }, label = { Text("Açıklama") }, singleLine = true)
             OutlinedTextField(amount, { amount = it }, label = { Text("Tutar (₺)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-            OutlinedTextField(
-                value = date,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("İşlem tarihi") },
-                trailingIcon = {
-                    IconButton(onClick = { showDatePicker = true }) {
-                        Icon(Icons.Filled.CalendarMonth, contentDescription = "Tarih seç")
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
-            if (showDatePicker) {
-                val pickerState = rememberDatePickerState(initialSelectedDateMillis = datePickerMillis(date))
-                DatePickerDialog(
-                    onDismissRequest = { showDatePicker = false },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            pickerState.selectedDateMillis?.let { date = dateFromPickerMillis(it) }
-                            showDatePicker = false
-                        }) { Text("Tarihi seç") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showDatePicker = false }) { Text("Vazgeç") }
-                    }
-                ) { DatePicker(state = pickerState) }
-            }
+            OutlinedTextField(date, { date = it }, label = { Text("İşlem tarihi (gg.aa.yyyy)") }, singleLine = true)
             OutlinedTextField(category, { category = it }, label = { Text("Kategori") }, singleLine = true)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 categories.forEach { item -> FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item) }) }
@@ -860,3 +796,105 @@ private fun EntryDialog(existing: Entry?, categories: List<String>, accounts: Li
                         Switch(checked = installment, onCheckedChange = { installment = it })
                         Text("Taksitli")
                     }
+                    if (installment) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Taksit sayısı")
+                            listOf(2, 3, 4, 5, 6, 9, 12).forEach { n ->
+                                FilterChip(selected = installmentCount == n, onClick = { installmentCount = n }, label = { Text("$n") })
+                            }
+                        }
+                        Text("Aylık taksit: ${money(amountValue / installmentCount)}", color = teal, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                accounts.forEach { item -> FilterChip(selected = account == item, onClick = { account = item }, label = { Text(item) }) }
+            }
+            OutlinedTextField(dueDate, { dueDate = it }, label = { Text("Vade tarihi (isteğe bağlı)") }, singleLine = true)
+            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = paid, onCheckedChange = { paid = it }); Text("Ödendi / tahsil edildi") }
+            if (error.isNotBlank()) Text(error, color = red, fontSize = 12.sp)
+        } }, confirmButton = { TextButton(onClick = {
+            val normalized = amount.trim().replace(".", "").replace(',', '.')
+            val parsed = normalized.toDoubleOrNull()
+            if (title.isBlank() || parsed == null || parsed <= 0) error = "Açıklama ve geçerli bir tutar girin."
+            else if (parseDate(date) == null || (dueDate.isNotBlank() && parseDate(dueDate) == null)) error = "Tarihleri gg.aa.yyyy biçiminde girin."
+            else if (!income && account.contains("kart", ignoreCase = true) && parsed < 1000.0 && installment) error = "1.000 TL altı harcamalar taksitlendirilemez."
+            else onSave(Entry(existing?.id ?: System.currentTimeMillis(), title.trim(), parsed, income, date.trim(), category.ifBlank { "Diğer" }.trim(), account.ifBlank { "Nakit" }.trim(), dueDate.trim(), paid, if (!income && account.contains("kart", true) && installment && parsed >= 1000.0) installmentCount else 1, if (!income && account.contains("kart", true) && installment && parsed >= 1000.0) parsed / installmentCount else 0.0))
+        }) { Text("Kaydet") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } })
+}
+
+@Composable
+private fun Reports(entries: List<Entry>, modifier: Modifier = Modifier) {
+    val months = entries.groupBy { it.date.takeLast(7) }.toSortedMap(compareByDescending { it })
+    LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Text("Finansal raporlar", fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+        item { Text("Ödenmiş / tahsil edilmiş işlemler üzerinden hesaplanır.", color = Color.Gray, fontSize = 12.sp) }
+        items(months.keys.toList()) { month ->
+            val rows = months[month].orEmpty().filter { it.paid }
+            val inc = rows.filter { it.income }.sumOf { it.amount }; val exp = rows.filterNot { it.income }.sumOf { it.amount }
+            Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(month, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Gelir", color = teal); Text(money(inc), color = teal, fontWeight = FontWeight.SemiBold) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Gider", color = red); Text(money(exp), color = red, fontWeight = FontWeight.SemiBold) }
+                HorizontalDivider(color = Color(0xFF29334A))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Net", fontWeight = FontWeight.Bold); Text(money(inc-exp), color = if (inc-exp < 0) red else teal, fontWeight = FontWeight.Bold) }
+            } }
+        }
+        if (months.isEmpty()) item { Text("Rapor oluşturmak için işlem ekleyin.", color = Color.Gray) }
+        item { Text("Kategori dağılımı · Gider", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+        val cats = entries.filter { !it.income && it.paid }.groupBy { it.category }.mapValues { it.value.sumOf { e -> e.amount } }.toList().sortedByDescending { it.second }
+        items(cats) { (name, total) -> Card(colors = CardDefaults.cardColors(containerColor = panel)) { Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(name); Text(money(total), fontWeight = FontWeight.SemiBold) } } }
+    }
+}
+
+@Composable
+private fun SettingsPage(pinEnabled: Boolean, biometricEnabled: Boolean, biometricAvailable: Boolean, onSetPin: (String) -> Unit, onBiometricChange: (Boolean) -> Unit, onExport: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit, modifier: Modifier = Modifier) {
+    var newPin by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("Ayarlar ve veri güvenliği", fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+        item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("PIN kilidi", fontWeight = FontWeight.Bold)
+            Text(if (pinEnabled) "PIN koruması açık." else "PIN koruması kapalı.", color = Color.Gray)
+            OutlinedTextField(newPin, { newPin = it.filter(Char::isDigit).take(6) }, label = { Text("Yeni PIN (6 rakam)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
+            OutlinedTextField(confirm, { confirm = it.filter(Char::isDigit).take(6) }, label = { Text("PIN tekrar") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
+            if (error.isNotBlank()) Text(error, color = red)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { if (newPin.length == 6 && newPin == confirm) { onSetPin(newPin); newPin = ""; confirm = ""; error = "" } else error = "PIN 6 rakam olmalı ve eşleşmeli." }) { Text("PIN kaydet") }
+                OutlinedButton(onClick = { onSetPin(""); newPin = ""; confirm = "" }) { Text("PIN kaldır") }
+            }
+        } } }
+        item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Biyometrik giriş", fontWeight = FontWeight.Bold)
+            Text(if (biometricAvailable) "Cihaz biyometrik doğrulamayı destekliyor." else "Bu cihazda uygun biyometrik doğrulama kullanılamıyor.", color = muted, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("Parmak izi / yüz tanıma"); Switch(checked = biometricEnabled, onCheckedChange = onBiometricChange, enabled = biometricAvailable && pinEnabled) }
+            Text("Biyometri kapalıysa 6 haneli PIN ile giriş yapabilirsiniz.", color = muted, fontSize = 11.sp)
+        } } }
+        item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Dışa aktarma ve yedekleme", fontWeight = FontWeight.Bold)
+            Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text("Excel uyumlu CSV dışa aktar") }
+            OutlinedButton(onClick = onBackup, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text("Tam JSON yedeği oluştur") }
+            OutlinedButton(onClick = onRestore, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.FileUpload, null); Spacer(Modifier.width(8.dp)); Text("JSON yedeğini geri yükle") }
+            Text("Not: Geri yükleme mevcut işlem listesinin yerine yedek içeriğini koyar.", color = Color.Gray, fontSize = 11.sp)
+        } } }
+        item { Text("Veriler bu cihazda yerel olarak saklanır. Uygulamayı kaldırmadan önce düzenli yedek alın.", color = Color.Gray, fontSize = 12.sp) }
+    }
+}
+
+private fun csv(entries: List<Entry>): String {
+    fun q(s: String) = "\"${s.replace("\"", "\"\"")}\""
+    val out = StringBuilder("\uFEFFTarih;Açıklama;Tür;Kategori;Hesap;Tutar;Vade;Durum\r\n")
+    entries.forEach { e -> out.append(listOf(q(e.date), q(e.title), q(if (e.income) "Gelir" else "Gider"), q(e.category), q(e.account), e.amount.toString().replace('.', ','), q(e.dueDate), q(if (e.paid) "Tamamlandı" else "Bekliyor")).joinToString(";")).append("\r\n") }
+    return out.toString()
+}
+
+private fun backupJson(entries: List<Entry>) = JSONObject().put("app", "SUAT FINANS").put("version", 3).put("entries", JSONArray().also { a -> entries.forEach { e -> a.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount).put("income", e.income).put("date", e.date).put("category", e.category).put("account", e.account).put("dueDate", e.dueDate).put("paid", e.paid).put("planned", !e.paid)
+        .put("installmentCount", e.installmentCount).put("installmentMonthly", e.installmentMonthly)) } }).toString()
+
+private fun parseBackup(raw: String): List<Entry> {
+    val root = JSONObject(raw)
+    val a = root.optJSONArray("entries") ?: JSONArray()
+    return (0 until a.length()).map { i -> val o = a.getJSONObject(i); Entry(o.optLong("id", System.currentTimeMillis()+i), o.optString("title", "İşlem"), o.optDouble("amount", 0.0), o.optBoolean("income", false), o.optString("date", today()), o.optString("category", "Diğer"), o.optString("account", "Ana Hesap"), o.optString("dueDate", ""), o.optBoolean("paid", !o.optBoolean("planned", false)),
+                o.optInt("installmentCount", 1), o.optDouble("installmentMonthly", 0.0)) }.sortedByDescending { it.id }
+}
