@@ -73,6 +73,7 @@ import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import com.google.firebase.auth.FirebaseAuth
 
 private data class Entry(
     val id: Long, val title: String, val amount: Double, val income: Boolean,
@@ -84,7 +85,7 @@ private data class Entry(
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { FinanceApp() }
+        setContent { AuthGate { FinanceApp() } }
     }
 }
 
@@ -122,8 +123,8 @@ private fun daysBetween(date: String): Int? {
     return ((target.timeInMillis - current.timeInMillis) / 86400000L).toInt()
 }
 
-private fun load(context: Context): List<Entry> {
-    val raw = context.getSharedPreferences("suat_finans", Context.MODE_PRIVATE).getString("entries", "[]") ?: "[]"
+private fun load(context: Context, uid: String): List<Entry> {
+    val raw = context.getSharedPreferences("suat_finans_$uid", Context.MODE_PRIVATE).getString("entries", "[]") ?: "[]"
     return try {
         val a = JSONArray(raw)
         (0 until a.length()).map { i ->
@@ -137,13 +138,13 @@ private fun load(context: Context): List<Entry> {
     } catch (_: Exception) { emptyList() }
 }
 
-private fun save(context: Context, entries: List<Entry>) {
+private fun save(context: Context, entries: List<Entry>, uid: String) {
     val a = JSONArray()
     entries.forEach { e -> a.put(JSONObject().put("id", e.id).put("title", e.title).put("amount", e.amount)
         .put("income", e.income).put("date", e.date).put("category", e.category).put("account", e.account)
         .put("dueDate", e.dueDate).put("paid", e.paid).put("planned", !e.paid)
         .put("installmentCount", e.installmentCount).put("installmentMonthly", e.installmentMonthly)) }
-    context.getSharedPreferences("suat_finans", Context.MODE_PRIVATE).edit().putString("entries", a.toString()).apply()
+    context.getSharedPreferences("suat_finans_$uid", Context.MODE_PRIVATE).edit().putString("entries", a.toString()).apply()
 }
 
 private fun migratePin(context: Context) {
@@ -179,11 +180,78 @@ private fun verifyPin(context: Context, pin: String): Boolean {
     return MessageDigest.isEqual(actual.toByteArray(), expected.toByteArray())
 }
 
+
+@Composable
+private fun AuthGate(content: @Composable () -> Unit) {
+    val auth = remember { FirebaseAuth.getInstance() }
+    var user by remember { mutableStateOf(auth.currentUser) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var fullName by remember { mutableStateOf("") }
+    var registering by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        auth.currentUser?.reload()?.addOnCompleteListener {
+            user = auth.currentUser?.takeIf { u -> u.isEmailVerified }
+            if (auth.currentUser != null && user == null) auth.signOut()
+        }
+    }
+    if (user != null && auth.currentUser?.isEmailVerified == true) { content(); return }
+    MaterialTheme(colorScheme = darkColorScheme(primary = teal, secondary = gold, background = pale, surface = panel, onBackground = ink, onSurface = ink)) {
+        Column(Modifier.fillMaxSize().background(navy).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("SUAT FİNANS", color = teal, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(8.dp))
+            Text(if (registering) "Yeni kullanıcı kaydı" else "Güvenli hesap girişi", color = ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(18.dp))
+            if (registering) OutlinedTextField(fullName, { fullName = it }, label = { Text("Ad soyad") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(email, { email = it.trim() }, label = { Text("E-posta") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(password, { password = it }, label = { Text("Şifre (en az 6 karakter)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+            if (registering) OutlinedTextField(confirm, { confirm = it }, label = { Text("Şifre tekrar") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(12.dp))
+            Button(enabled = !busy && email.contains("@") && password.length >= 6 && (!registering || (confirm == password && fullName.isNotBlank())), onClick = {
+                busy = true; message = ""
+                if (registering) {
+                    auth.createUserWithEmailAndPassword(email, password).addOnSuccessListener { result ->
+                        val profile = com.google.firebase.auth.UserProfileChangeRequest.Builder().setDisplayName(fullName.trim()).build()
+                        result.user?.updateProfile(profile)?.addOnCompleteListener {
+                            result.user?.sendEmailVerification()?.addOnCompleteListener { task ->
+                                busy = false
+                                message = if (task.isSuccessful) "Hesap oluşturuldu. E-posta bağlantısını doğrula, ardından giriş yap." else "Doğrulama e-postası gönderilemedi: ${task.exception?.localizedMessage}"
+                                auth.signOut()
+                            }
+                        } ?: run { busy = false; message = "Kullanıcı bilgisi alınamadı."; auth.signOut() }
+                    }.addOnFailureListener { busy = false; message = it.localizedMessage ?: "Kayıt başarısız." }
+                } else {
+                    auth.signInWithEmailAndPassword(email, password).addOnSuccessListener { result ->
+                        result.user?.reload()?.addOnCompleteListener {
+                            busy = false
+                            val current = auth.currentUser
+                            if (current?.isEmailVerified == true) { user = current; message = "" }
+                            else { auth.signOut(); message = "E-posta henüz doğrulanmamış. Gelen kutunu kontrol et." }
+                        } ?: run { busy = false; message = "Hesap doğrulanamadı."; auth.signOut() }
+                    }.addOnFailureListener { busy = false; message = it.localizedMessage ?: "Giriş başarısız." }
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "İşleniyor..." else if (registering) "Hesap oluştur" else "Giriş yap") }
+            TextButton(onClick = { registering = !registering; message = ""; password = ""; confirm = "" }) { Text(if (registering) "Zaten hesabım var – giriş yap" else "Yeni kullanıcı kaydı oluştur") }
+            TextButton(enabled = !busy && email.contains("@"), onClick = {
+                busy = true
+                auth.sendPasswordResetEmail(email).addOnCompleteListener { task ->
+                    busy = false
+                    message = if (task.isSuccessful) "Şifre yenileme bağlantısı e-postana gönderildi." else task.exception?.localizedMessage ?: "İşlem başarısız."
+                }
+            }) { Text("Şifremi unuttum") }
+            if (message.isNotBlank()) { Spacer(Modifier.height(10.dp)); Text(message, color = gold, fontSize = 13.sp) }
+        }
+    }
+}
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FinanceApp() {
     val context = LocalContext.current
-    var entries by remember { mutableStateOf(load(context)) }
+    val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+    var entries by remember(uid) { mutableStateOf(load(context, uid)) }
     var page by remember { mutableIntStateOf(0) }
     val prefs = context.getSharedPreferences("suat_finans", Context.MODE_PRIVATE)
     var fontScale by remember { mutableFloatStateOf(prefs.getFloat("font_scale", 1.0f)) }
@@ -220,7 +288,7 @@ private fun FinanceApp() {
         if (uri != null) try { context.contentResolver.openOutputStream(uri)?.use { it.write(backupJson(entries).toByteArray(Charsets.UTF_8)) }; message = "Yedek başarıyla oluşturuldu." } catch (_: Exception) { message = "Yedek oluşturulamadı." }
     }
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) try { val restored = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }; if (restored != null) { val list = parseBackup(restored); entries = list; save(context, list); message = "Yedek geri yüklendi." } } catch (_: Exception) { message = "Yedek dosyası okunamadı." }
+        if (uri != null) try { val restored = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }; if (restored != null) { val list = parseBackup(restored); entries = list; save(context, list, uid); message = "Yedek geri yüklendi." } } catch (_: Exception) { message = "Yedek dosyası okunamadı." }
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = teal, secondary = gold, background = pale, surface = panel, onBackground = ink, onSurface = ink)) {
@@ -249,7 +317,7 @@ private fun FinanceApp() {
         ) { padding ->
             when (page) {
                 0 -> Dashboard(entries, Modifier.padding(padding), onEdit = { editing = it; showForm = true })
-                1 -> Transactions(entries, Modifier.padding(padding), onEdit = { editing = it; showForm = true }, onDelete = { e -> entries = entries.filterNot { it.id == e.id }; save(context, entries) })
+                1 -> Transactions(entries, Modifier.padding(padding), onEdit = { editing = it; showForm = true }, onDelete = { e -> entries = entries.filterNot { it.id == e.id }; save(context, entries, uid) })
                 2 -> Reports(entries, Modifier.padding(padding))
                 3 -> CardsPage(entries, Modifier.padding(padding))
                 4 -> SettingsPage(pinEnabled, biometricEnabled, biometricAvailable, fontScale = fontScale, onFontScaleChange = { scale -> fontScale = scale; prefs.edit().putFloat("font_scale", scale).apply() }, onSetPin = { newPin ->
