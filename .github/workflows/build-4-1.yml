@@ -41,15 +41,25 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Kalıcı imza anahtarını hazırla
+      - name: Kalıcı imza anahtarını hazırla ve doğrula
         env:
           SUAT_KEYSTORE_BASE64: ${{ secrets.SUAT_KEYSTORE_BASE64 }}
+          SUAT_KEYSTORE_PASSWORD: ${{ secrets.SUAT_KEYSTORE_PASSWORD }}
+          SUAT_KEY_ALIAS: ${{ secrets.SUAT_KEY_ALIAS }}
+          SUAT_KEY_PASSWORD: ${{ secrets.SUAT_KEY_PASSWORD }}
         run: |
           set -e
-          test -n "$SUAT_KEYSTORE_BASE64" || (echo "SUAT_KEYSTORE_BASE64 secret eksik"; exit 1)
+          test -n "$SUAT_KEYSTORE_BASE64" || (echo "::error::SUAT_KEYSTORE_BASE64 secret eksik"; exit 1)
+          test -n "$SUAT_KEYSTORE_PASSWORD" || (echo "::error::SUAT_KEYSTORE_PASSWORD secret eksik"; exit 1)
+          test -n "$SUAT_KEY_ALIAS" || (echo "::error::SUAT_KEY_ALIAS secret eksik"; exit 1)
+          test -n "$SUAT_KEY_PASSWORD" || (echo "::error::SUAT_KEY_PASSWORD secret eksik"; exit 1)
           printf '%s' "$SUAT_KEYSTORE_BASE64" | base64 --decode > app/release-key.jks
           test -s app/release-key.jks
           chmod 600 app/release-key.jks
+          keytool -list -keystore app/release-key.jks -storepass "$SUAT_KEYSTORE_PASSWORD" >/dev/null || (echo "::error::Keystore okunamıyor; SUAT_KEYSTORE_BASE64 veya SUAT_KEYSTORE_PASSWORD değerini kontrol edin"; exit 1)
+          keytool -list -keystore app/release-key.jks -storepass "$SUAT_KEYSTORE_PASSWORD" -alias "$SUAT_KEY_ALIAS" >/dev/null || (echo "::error::SUAT_KEY_ALIAS keystore içinde bulunamadı; alias değerini kontrol edin"; exit 1)
+          keytool -certreq -keystore app/release-key.jks -storepass "$SUAT_KEYSTORE_PASSWORD" -alias "$SUAT_KEY_ALIAS" -keypass "$SUAT_KEY_PASSWORD" -file /tmp/suat-key-check.csr >/dev/null || (echo "::error::SUAT_KEY_PASSWORD bu alias için doğrulanamadı"; exit 1)
+          rm -f /tmp/suat-key-check.csr
 
       - name: İmzalı Release APK derle
         env:
@@ -58,9 +68,6 @@ jobs:
           SUAT_KEY_PASSWORD: ${{ secrets.SUAT_KEY_PASSWORD }}
         run: |
           set -e
-          test -n "$SUAT_KEYSTORE_PASSWORD"
-          test -n "$SUAT_KEY_ALIAS"
-          test -n "$SUAT_KEY_PASSWORD"
           gradle --no-daemon --stacktrace assembleRelease
 
       - name: APK imzasını doğrula
