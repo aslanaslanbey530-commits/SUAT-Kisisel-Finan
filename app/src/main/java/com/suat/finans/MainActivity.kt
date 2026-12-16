@@ -330,7 +330,7 @@ private fun FinanceApp() {
         }
         if (showForm) EntryDialog(editing, categories = (listOf("Maaş", "Kira", "Kredi", "Fatura", "Market", "Ulaşım", "Sağlık", "Eğitim", "Diğer") + entries.map { it.category }).distinct(), accounts = (listOf("Nakit", "Banka", "Kredi Kartı") + entries.map { it.account }).distinct(), onDismiss = { showForm = false }, onSave = { entry ->
             entries = if (editing == null) listOf(entry) + entries else entries.map { if (it.id == entry.id) entry else it }
-            save(context, entries); showForm = false
+            save(context, entries, uid); showForm = false
         })
         if (message.isNotBlank()) AlertDialog(onDismissRequest = { message = "" }, confirmButton = { TextButton(onClick = { message = "" }) { Text("Tamam") } }, text = { Text(message) })
     }
