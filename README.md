@@ -13,3 +13,6 @@ Open this folder in Android Studio and let Gradle sync. The project targets Andr
 
 ## Compatibility note
 The app continues to use the existing `suat_finans` preferences and `entries` JSON key to preserve existing transaction records. This archive has not been verified by an Android Gradle build in this environment; run the GitHub Actions workflow before installing it over an existing app. Do not uninstall the existing app as a troubleshooting step before backing up its data.
+
+
+Dashboard UI refresh for SUAT Finans 4.1 is maintained on `feature/suat-finans-4-1`.
