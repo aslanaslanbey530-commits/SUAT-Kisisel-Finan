@@ -363,6 +363,7 @@ private fun MarketPage(modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
 private fun PinSetupScreen(onSave: (String) -> Unit) {
     var pin by remember { mutableStateOf("") }; var confirm by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }
     AuthPanel(title = "İlk Kurulum", subtitle = "SUAT Finans için 6 haneli PIN belirleyin.") {
