@@ -502,12 +502,12 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
     val monthExpense = monthRows.filterNot { it.income }.sumOf { it.amount }
     val upcoming = planned.filter { (daysBetween(it.dueDate) ?: Int.MAX_VALUE) >= 0 }.sortedBy { parseDate(it.dueDate) }
     val overdue = planned.filter { (daysBetween(it.dueDate) ?: Int.MAX_VALUE) < 0 }
-    val paper = Color(0xFFF3F1EA)
-    val card = Color(0xFFFFFEFA)
-    val dark = Color(0xFF202A27)
-    val secondary = Color(0xFF7D8780)
-    val green = Color(0xFF16785C)
-    val orange = Color(0xFFC77A43)
+    val paper = Color(0xFF090E1B)
+    val card = Color(0xFF151D31)
+    val dark = Color(0xFFF1F5FF)
+    val secondary = Color(0xFF8995AD)
+    val green = Color(0xFF20D6C2)
+    val orange = Color(0xFFFF718B)
     val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
         in 5..11 -> "Günaydın"
         in 12..17 -> "İyi günler"
@@ -561,10 +561,10 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
             }
         }
         item {
-            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE9EFE8)), elevation = CardDefaults.cardElevation(0.dp)) {
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF151D31)), elevation = CardDefaults.cardElevation(0.dp)) {
                 Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("FİNANSÇIM · KARAR DESTEĞİ", color = dark, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Asgari nakit hedefin: 20.000 TL", color = Color(0xFF9A542D), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Asgari nakit hedefin: 20.000 TL", color = Color(0xFFFFC66D), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                     Text("Şu an gerçek banka/nakit bakiyesi tanımlı değil. Bu nedenle 20.000 TL sınırının aşılıp aşılmadığı güvenilir biçimde hesaplanamıyor.", color = dark, fontSize = 12.sp)
                     Text("Sonraki adım: Banka ve nakit hesaplarının açılış bakiyelerini gir. Ardından 7/15/30/60/90 günlük nakit riski, ilk açık tarihi ve ödeme öncelikleri hesaplanabilir.", color = secondary, fontSize = 11.sp)
                     if (overdue.isNotEmpty()) Text("ÖNCELİKLİ UYARI: ${overdue.size} vadesi geçmiş kayıt var. Tahsilat/ödeme durumlarını kontrol et.", color = Color(0xFFB64A3B), fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -601,7 +601,7 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
                             Text("Gelir", color = secondary, fontSize = 11.sp)
                             Text(money(income), color = dark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
-                        Box(Modifier.fillMaxWidth().height(10.dp).background(Color(0xFFE8E9E2), RoundedCornerShape(20.dp))) {
+                        Box(Modifier.fillMaxWidth().height(10.dp).background(Color(0xFF29334A), RoundedCornerShape(20.dp))) {
                             Box(Modifier.fillMaxWidth((income / maxFlow).toFloat().coerceIn(0f,1f)).fillMaxHeight().background(green, RoundedCornerShape(20.dp)))
                         }
                     }
@@ -610,7 +610,7 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
                             Text("Gider", color = secondary, fontSize = 11.sp)
                             Text(money(expense), color = dark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
-                        Box(Modifier.fillMaxWidth().height(10.dp).background(Color(0xFFE8E9E2), RoundedCornerShape(20.dp))) {
+                        Box(Modifier.fillMaxWidth().height(10.dp).background(Color(0xFF29334A), RoundedCornerShape(20.dp))) {
                             Box(Modifier.fillMaxWidth((expense / maxFlow).toFloat().coerceIn(0f,1f)).fillMaxHeight().background(orange, RoundedCornerShape(20.dp)))
                         }
                     }
@@ -642,13 +642,13 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                Surface(Modifier.weight(1f), color = Color(0xFFE4EEE6), shape = RoundedCornerShape(15.dp)) {
+                Surface(Modifier.weight(1f), color = Color(0xFF173B38), shape = RoundedCornerShape(15.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("VADESİ GELEN", color = green, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         Text("${upcoming.size} işlem", color = dark, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
-                Surface(Modifier.weight(1f), color = Color(0xFFF5E8DF), shape = RoundedCornerShape(15.dp)) {
+                Surface(Modifier.weight(1f), color = Color(0xFF3B2632), shape = RoundedCornerShape(15.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("GECİKEN", color = orange, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         Text("${overdue.size} işlem", color = dark, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
