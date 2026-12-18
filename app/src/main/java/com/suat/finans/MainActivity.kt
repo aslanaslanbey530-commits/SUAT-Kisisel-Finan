@@ -337,7 +337,7 @@ private fun FinanceApp() {
                     storePin(context, newPin); pinEnabled = newPin.isNotBlank(); context.getSharedPreferences("suat_finans", 0).edit().putBoolean("security_setup_done", true).apply(); message = if (newPin.isBlank()) "PIN kilidi kapatıldı." else "PIN güvenli şekilde kaydedildi."
                 }, onBiometricChange = { enabled -> biometricEnabled = enabled; context.getSharedPreferences("suat_finans", 0).edit().putBoolean("biometric_enabled", enabled).apply() }, onExport = { exportCsv.launch("suat-finans-rapor.csv") }, onBackup = { backup.launch("suat-finans-yedek.json") }, onRestore = { restore.launch(arrayOf("application/json", "text/json", "*/*")) }, onUpdate = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/aslanaslanbey530-commits/SUAT-Kisisel-Finan/releases/latest"))) }, modifier = Modifier.padding(padding))
                 5 -> MarketPage(Modifier.padding(padding))
-                6 -> BankFinancePage(context, Modifier.padding(padding))
+                6 -> BankFinancePage(context, uid, Modifier.padding(padding))
                 7 -> FindeksScreen(context, uid, Modifier.padding(padding))
             }
         }
