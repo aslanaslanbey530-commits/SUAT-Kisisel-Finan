@@ -1,4 +1,4 @@
-name: SUAT Finans 4.3.0 Signed APK
+name: FİNANSÇIM 5.0.1 Signed APK
 
 on:
   push:
@@ -57,7 +57,7 @@ jobs:
       - name: İmzalı APK dosyasını yükle
         uses: actions/upload-artifact@v4
         with:
-          name: SUAT-Finans-4.3.0-Signed-APK
+          name: FINANSCIM-5.0.1-Signed-APK
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
