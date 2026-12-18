@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -61,3 +61,12 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Güncellemeyi uygulama içinden sunmak için GitHub Release oluştur
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: finanscim-build-${{ github.run_number }}
+          name: FİNANSÇIM Güncelleme ${{ github.run_number }}
+          body: "FİNANSÇIM Android APK güncellemesi. İndirme için uygulamadaki Güncellemeyi kontrol et düğmesini kullanın."
+          files: app/build/outputs/apk/release/app-release.apk
+          make_latest: true
