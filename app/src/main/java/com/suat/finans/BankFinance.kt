@@ -31,8 +31,8 @@ private data class BFAccount(val id:String,val bank:String,val title:String,val 
 private data class BFCard(val id:String,val bank:String,val title:String,val limit:Double,val debt:Double,val statement:Double,val minimum:Double,val due:String)
 private data class BFLoan(val id:String,val bank:String,val title:String,val type:String,val remaining:Double,val installment:Double,val rate:Double,val due:String,val count:Int)
 private data class BFData(val accounts:List<BFAccount>,val cards:List<BFCard>,val loans:List<BFLoan>)
-private fun bfLoad(c:Context):BFData {
- val raw=c.getSharedPreferences("suat_finans",0).getString("banking_v1",null) ?: return BFData(emptyList(),emptyList(),emptyList())
+private fun bfLoad(c:Context,uid:String):BFData {
+ val raw=c.getSharedPreferences("suat_finans_$uid",0).getString("banking_v1",null) ?: return BFData(emptyList(),emptyList(),emptyList())
  return try {
   val o=JSONObject(raw); val a=o.optJSONArray("a")?:JSONArray(); val b=o.optJSONArray("b")?:JSONArray(); val l=o.optJSONArray("l")?:JSONArray()
   BFData((0 until a.length()).map{val x=a.getJSONObject(it);BFAccount(x.optString("id"),x.optString("bank"),x.optString("title"),x.optDouble("balance"),x.optDouble("kmhLimit"),x.optDouble("kmhDebt"))},
@@ -40,18 +40,18 @@ private fun bfLoad(c:Context):BFData {
    (0 until l.length()).map{val x=l.getJSONObject(it);BFLoan(x.optString("id"),x.optString("bank"),x.optString("title"),x.optString("type"),x.optDouble("remaining"),x.optDouble("installment"),x.optDouble("rate"),x.optString("due"),x.optInt("count"))})
  } catch(_:Exception){BFData(emptyList(),emptyList(),emptyList())}
 }
-private fun bfSave(c:Context,d:BFData) {
+private fun bfSave(c:Context,d:BFData,uid:String) {
  val o=JSONObject()
  o.put("a",JSONArray().also{a->d.accounts.forEach{x->a.put(JSONObject().put("id",x.id).put("bank",x.bank).put("title",x.title).put("balance",x.balance).put("kmhLimit",x.kmhLimit).put("kmhDebt",x.kmhDebt))}})
  o.put("b",JSONArray().also{a->d.cards.forEach{x->a.put(JSONObject().put("id",x.id).put("bank",x.bank).put("title",x.title).put("limit",x.limit).put("debt",x.debt).put("statement",x.statement).put("minimum",x.minimum).put("due",x.due))}})
  o.put("l",JSONArray().also{a->d.loans.forEach{x->a.put(JSONObject().put("id",x.id).put("bank",x.bank).put("title",x.title).put("type",x.type).put("remaining",x.remaining).put("installment",x.installment).put("rate",x.rate).put("due",x.due).put("count",x.count))}})
- c.getSharedPreferences("suat_finans",0).edit().putString("banking_v1",o.toString()).apply()
+ c.getSharedPreferences("suat_finans_$uid",0).edit().putString("banking_v1",o.toString()).apply()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BankFinancePage(context:Context,modifier:Modifier=Modifier) {
- var data by remember { mutableStateOf(bfLoad(context)) }
+internal fun BankFinancePage(context:Context,uid:String,modifier:Modifier=Modifier) {
+ var data by remember(uid) { mutableStateOf(bfLoad(context,uid)) }
  var tab by remember { mutableIntStateOf(0) }
  var form by remember { mutableStateOf(false) }
  var payId by remember { mutableStateOf<String?>(null) }
@@ -59,7 +59,7 @@ internal fun BankFinancePage(context:Context,modifier:Modifier=Modifier) {
  var title by remember { mutableStateOf("") }
  var v1 by remember { mutableStateOf("") }; var v2 by remember { mutableStateOf("") }; var v3 by remember { mutableStateOf("") }; var v4 by remember { mutableStateOf("") }
  var due by remember { mutableStateOf("") }; var loanType by remember { mutableStateOf("İhtiyaç") }; var count by remember { mutableStateOf("1") }
- fun save(d:BFData){data=d;bfSave(context,d)}
+ fun save(d:BFData){data=d;bfSave(context,d,uid)}
  fun clear(){bank=bankNames.first();title="";v1="";v2="";v3="";v4="";due="";loanType="İhtiyaç";count="1";payId=null}
  val cardLimit=data.cards.sumOf{it.limit}; val cardDebt=data.cards.sumOf{it.debt}; val kmhLimit=data.accounts.sumOf{it.kmhLimit}; val kmhDebt=data.accounts.sumOf{it.kmhDebt}; val loanDebt=data.loans.sumOf{it.remaining}
  LazyColumn(modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(bottom=90.dp)) {
