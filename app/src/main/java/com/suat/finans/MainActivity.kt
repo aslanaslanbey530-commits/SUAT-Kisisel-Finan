@@ -1,9 +1,11 @@
 package com.suat.finans
 
+import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -74,6 +76,38 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import com.google.firebase.auth.FirebaseAuth
+
+private fun checkAndDownloadUpdate(context: Context, onMessage: (String) -> Unit) {
+    Thread {
+        try {
+            val connection = (URL("https://api.github.com/repos/aslanaslanbey530-commits/SUAT-Kisisel-Finan/releases/latest").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15000; readTimeout = 15000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "FINANSCIM-Android")
+            }
+            val body = try { connection.inputStream.bufferedReader().use { it.readText() } } finally { connection.disconnect() }
+            val release = JSONObject(body)
+            val assets = release.optJSONArray("assets") ?: JSONArray()
+            val apk = (0 until assets.length()).map { assets.getJSONObject(it) }
+                .firstOrNull { it.optString("name").endsWith(".apk", true) }
+                ?: throw IllegalStateException("Yayınlanan sürümde APK dosyası bulunamadı.")
+            val url = apk.optString("browser_download_url")
+            if (!url.startsWith("https://")) throw IllegalStateException("Güvenli indirme bağlantısı bulunamadı.")
+            val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val request = DownloadManager.Request(Uri.parse(url))
+                .setTitle("FİNANSÇIM güncellemesi")
+                .setDescription("Yeni sürüm indiriliyor. İndirme tamamlanınca bildirime dokunarak kurulumu başlat.")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "FINANSCIM-guncelleme.apk")
+            manager.enqueue(request)
+            (context as? ComponentActivity)?.runOnUiThread { onMessage("Yeni sürüm bulundu. APK indiriliyor; tamamlanınca bildirimden kurulumu başlatabilirsin.") }
+                ?: android.os.Handler(android.os.Looper.getMainLooper()).post { onMessage("Yeni sürüm bulundu. APK indiriliyor; tamamlanınca bildirimden kurulumu başlatabilirsin.") }
+        } catch (e: Exception) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post { onMessage("Güncelleme kontrol edilemedi: ${e.message ?: "Bağlantıyı kontrol et."}") }
+        }
+    }.start()
+}
 
 private data class Entry(
     val id: Long, val title: String, val amount: Double, val income: Boolean,
@@ -335,7 +369,7 @@ private fun FinanceApp() {
                 3 -> CardsPage(entries, Modifier.padding(padding))
                 4 -> SettingsPage(pinEnabled, biometricEnabled, biometricAvailable, fontScale = fontScale, selectedTheme = selectedTheme, onThemeChange = { id -> financePalettes.firstOrNull { it.id == id }?.let { activePalette = it; selectedTheme = id; prefs.edit().putString("theme_id", id).apply() } }, onFontScaleChange = { scale -> fontScale = scale; prefs.edit().putFloat("font_scale", scale).apply() }, onSetPin = { newPin ->
                     storePin(context, newPin); pinEnabled = newPin.isNotBlank(); context.getSharedPreferences("suat_finans", 0).edit().putBoolean("security_setup_done", true).apply(); message = if (newPin.isBlank()) "PIN kilidi kapatıldı." else "PIN güvenli şekilde kaydedildi."
-                }, onBiometricChange = { enabled -> biometricEnabled = enabled; context.getSharedPreferences("suat_finans", 0).edit().putBoolean("biometric_enabled", enabled).apply() }, onExport = { exportCsv.launch("suat-finans-rapor.csv") }, onBackup = { backup.launch("suat-finans-yedek.json") }, onRestore = { restore.launch(arrayOf("application/json", "text/json", "*/*")) }, onUpdate = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/aslanaslanbey530-commits/SUAT-Kisisel-Finan/releases/latest"))) }, modifier = Modifier.padding(padding))
+                }, onBiometricChange = { enabled -> biometricEnabled = enabled; context.getSharedPreferences("suat_finans", 0).edit().putBoolean("biometric_enabled", enabled).apply() }, onExport = { exportCsv.launch("suat-finans-rapor.csv") }, onBackup = { backup.launch("suat-finans-yedek.json") }, onRestore = { restore.launch(arrayOf("application/json", "text/json", "*/*")) }, onUpdate = { checkAndDownloadUpdate(context) { message = it } }, modifier = Modifier.padding(padding))
                 5 -> MarketPage(Modifier.padding(padding))
                 6 -> BankFinancePage(context, uid, Modifier.padding(padding))
                 7 -> FindeksScreen(context, uid, Modifier.padding(padding))
