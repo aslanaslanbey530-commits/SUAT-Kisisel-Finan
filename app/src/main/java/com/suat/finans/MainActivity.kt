@@ -348,19 +348,47 @@ private fun FinanceApp() {
             return@MaterialTheme
         }
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-        Scaffold(
-            topBar = { TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = pale, titleContentColor = ink), title = { Column { Text("FİNANSÇIM", fontWeight = FontWeight.ExtraBold, letterSpacing = 1.8.sp, color = ink); Text("SSA PREMIUM FINANCE", fontSize = 10.sp, color = muted, letterSpacing = 1.5.sp) } }) },
-            bottomBar = { NavigationBar(containerColor = Color(0xFF11182A), contentColor = ink) {
-                NavigationBarItem(selected = page == 0, onClick = { page = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Özet") })
-                NavigationBarItem(selected = page == 1, onClick = { page = 1 }, icon = { Icon(Icons.Default.ReceiptLong, null) }, label = { Text("İşlemler") })
-                NavigationBarItem(selected = page == 2, onClick = { page = 2 }, icon = { Icon(Icons.Default.BarChart, null) }, label = { Text("Raporlar") })
-                NavigationBarItem(selected = page == 3, onClick = { page = 3 }, icon = { Icon(Icons.Default.CreditCard, null) }, label = { Text("Kartlar") })
-                NavigationBarItem(selected = page == 4, onClick = { page = 4 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Ayarlar") })
-                NavigationBarItem(selected = page == 5, onClick = { page = 5 }, icon = { Icon(Icons.Default.CurrencyExchange, null) }, label = { Text("Piyasa") })
-                NavigationBarItem(selected = page == 6, onClick = { page = 6 }, icon = { Icon(Icons.Default.AccountBalance, null) }, label = { Text("Banka & Borç") })
-                NavigationBarItem(selected = page == 7, onClick = { page = 7 }, icon = { Icon(Icons.Default.FileUpload, null) }, label = { Text("Findeks") })
-            } },
-            floatingActionButton = { if (page <= 1) FloatingActionButton(onClick = { editing = null; showForm = true }) { Icon(Icons.Default.Add, "İşlem ekle") } }
+        Scaffold(containerColor = navy,
+            topBar = { TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = navy, titleContentColor = ink), title = { Column { Text("FİNANSÇIM", fontWeight = FontWeight.ExtraBold, letterSpacing = 1.8.sp, color = ink); Text("SSA PREMIUM FINANCE", fontSize = 10.sp, color = muted, letterSpacing = 1.5.sp) } }) },
+            bottomBar = {
+                val navItems = listOf(
+                    Triple(0, Icons.Default.Home, "Özet"),
+                    Triple(1, Icons.Default.ReceiptLong, "İşlemler"),
+                    Triple(2, Icons.Default.BarChart, "Raporlar"),
+                    Triple(3, Icons.Default.CreditCard, "Kartlar"),
+                    Triple(4, Icons.Default.Settings, "Ayarlar"),
+                    Triple(5, Icons.Default.CurrencyExchange, "Piyasa"),
+                    Triple(6, Icons.Default.AccountBalance, "Banka"),
+                    Triple(7, Icons.Default.FileUpload, "Findeks")
+                )
+                Surface(color = Color(0xFF11182A), tonalElevation = 8.dp) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 5.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        navItems.forEach { (index, icon, label) ->
+                            val selected = page == index
+                            Surface(
+                                onClick = { page = index },
+                                color = if (selected) Color(0xFF34304F) else Color.Transparent,
+                                shape = RoundedCornerShape(18.dp)
+                            ) {
+                                Column(
+                                    Modifier.width(76.dp).height(58.dp).padding(horizontal = 3.dp, vertical = 5.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(icon, contentDescription = label, tint = if (selected) Color.White else Color(0xFFB8C2D6), modifier = Modifier.size(23.dp))
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(label, color = if (selected) Color.White else Color(0xFFB8C2D6), fontSize = 10.sp, maxLines = 1, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            floatingActionButton = { if (page <= 1) FloatingActionButton(onClick = { editing = null; showForm = true }, containerColor = teal, contentColor = navy, shape = RoundedCornerShape(18.dp)) { Icon(Icons.Default.Add, "İşlem ekle") } }
         ) { padding ->
             when (page) {
                 0 -> Dashboard(entries, Modifier.padding(padding), onEdit = { editing = it; showForm = true })
@@ -583,23 +611,23 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
             }
         }
         item {
-            Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = dark), elevation = CardDefaults.cardElevation(0.dp)) {
+            Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = card), elevation = CardDefaults.cardElevation(4.dp)) {
                 Column(Modifier.fillMaxWidth().padding(21.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("KAYITLI NET HAREKET", color = Color.White.copy(.68f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                        Text("KAYITLI NET HAREKET", color = secondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                         Surface(color = green, shape = RoundedCornerShape(50)) {
                             Text("BUGÜN", Modifier.padding(horizontal = 11.dp, vertical = 6.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     Text(money(balance), color = Color(0xFFE4F2E9), fontSize = 31.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                    HorizontalDivider(color = Color.White.copy(.14f))
+                    HorizontalDivider(color = Color.White.copy(.12f))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text("GELİR", color = Color.White.copy(.58f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text("GELİR", color = secondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             Text(money(income), color = Color(0xFF9BE0BC), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text("GİDER", color = Color.White.copy(.58f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text("GİDER", color = secondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             Text(money(expense), color = Color(0xFFFFB69A), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
