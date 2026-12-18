@@ -79,7 +79,37 @@ import com.google.firebase.auth.FirebaseAuth
 
 private fun checkAndDownloadUpdate(context: Context, onMessage: (String) -> Unit) {
     Thread {
+        fun report(message: String) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post { onMessage(message) }
+        }
         try {
+            val prefs = context.getSharedPreferences("finanscim_update", Context.MODE_PRIVATE)
+            val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val previousId = prefs.getLong("download_id", -1L)
+            if (previousId > 0L) {
+                val query = DownloadManager.Query().setFilterById(previousId)
+                manager.query(query).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        when (cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                            DownloadManager.STATUS_SUCCESSFUL -> {
+                                val apkUri = manager.getUriForDownloadedFile(previousId)
+                                    ?: throw IllegalStateException("İndirilen APK dosyasına erişilemiyor.")
+                                val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(apkUri, "application/vnd.android.package-archive")
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(installIntent)
+                                report("İndirme tamamlandı. Android kurulum ekranını açtı; Güncelle seçeneğine dokun.")
+                                return@Thread
+                            }
+                            DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> {
+                                report("Güncelleme hâlâ indiriliyor. İndirme bitince bu düğmeye tekrar bas; kurulum ekranını açacağım.")
+                                return@Thread
+                            }
+                        }
+                    }
+                }
+            }
             val connection = (URL("https://api.github.com/repos/aslanaslanbey530-commits/SUAT-Kisisel-Finan/releases/latest").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15000; readTimeout = 15000
                 setRequestProperty("Accept", "application/vnd.github+json")
@@ -93,18 +123,17 @@ private fun checkAndDownloadUpdate(context: Context, onMessage: (String) -> Unit
                 ?: throw IllegalStateException("Yayınlanan sürümde APK dosyası bulunamadı.")
             val url = apk.optString("browser_download_url")
             if (!url.startsWith("https://")) throw IllegalStateException("Güvenli indirme bağlantısı bulunamadı.")
-            val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             val request = DownloadManager.Request(Uri.parse(url))
                 .setTitle("FİNANSÇIM güncellemesi")
-                .setDescription("Yeni sürüm indiriliyor. İndirme tamamlanınca bildirime dokunarak kurulumu başlat.")
+                .setDescription("İndirme bitince FİNANSÇIM'a dönüp Güncellemeyi kontrol et düğmesine tekrar bas.")
                 .setMimeType("application/vnd.android.package-archive")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "FINANSCIM-guncelleme.apk")
-            manager.enqueue(request)
-            (context as? ComponentActivity)?.runOnUiThread { onMessage("Yeni sürüm bulundu. APK indiriliyor; tamamlanınca bildirimden kurulumu başlatabilirsin.") }
-                ?: android.os.Handler(android.os.Looper.getMainLooper()).post { onMessage("Yeni sürüm bulundu. APK indiriliyor; tamamlanınca bildirimden kurulumu başlatabilirsin.") }
+            val id = manager.enqueue(request)
+            prefs.edit().putLong("download_id", id).apply()
+            report("Yeni sürüm indiriliyor. İndirme tamamlanınca uygulamaya dön ve Güncellemeyi kontrol et düğmesine tekrar bas; kurulum ekranı açılacak.")
         } catch (e: Exception) {
-            android.os.Handler(android.os.Looper.getMainLooper()).post { onMessage("Güncelleme kontrol edilemedi: ${e.message ?: "Bağlantıyı kontrol et."}") }
+            report("Güncelleme işlemi başlatılamadı: ${e.message ?: "Bağlantıyı kontrol et."}")
         }
     }.start()
 }
