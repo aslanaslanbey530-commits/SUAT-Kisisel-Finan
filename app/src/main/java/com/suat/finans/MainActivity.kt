@@ -89,14 +89,23 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-private val navy = Color(0xFF090E1B)
-private val teal = Color(0xFF20D6C2)
-private val red = Color(0xFFFF718B)
-private val pale = Color(0xFF090E1B)
-private val gold = Color(0xFFFFC66D)
-private val ink = Color(0xFFF1F5FF)
-private val panel = Color(0xFF151D31)
-private val muted = Color(0xFF8995AD)
+private data class FinancePalette(val id:String,val title:String,val navy:Color,val teal:Color,val red:Color,val pale:Color,val gold:Color,val ink:Color,val panel:Color,val muted:Color)
+private val financePalettes = listOf(
+    FinancePalette("gold","SSA Premium Gold",Color(0xFF090E1B),Color(0xFF20D6C2),Color(0xFFFF718B),Color(0xFF090E1B),Color(0xFFFFC66D),Color(0xFFF1F5FF),Color(0xFF151D31),Color(0xFF8995AD)),
+    FinancePalette("blue","Gece Mavisi",Color(0xFF071426),Color(0xFF58A6FF),Color(0xFFFF718B),Color(0xFF071426),Color(0xFF8CC8FF),Color(0xFFEAF3FF),Color(0xFF102744),Color(0xFF91A9C5)),
+    FinancePalette("turquoise","Antrasit Turkuaz",Color(0xFF10191D),Color(0xFF32D6C2),Color(0xFFFF7585),Color(0xFF10191D),Color(0xFF77E6D7),Color(0xFFEAF7F5),Color(0xFF1C2B30),Color(0xFF91AAA8)),
+    FinancePalette("silver","Platin Gümüş",Color(0xFF171B24),Color(0xFFB8C7D9),Color(0xFFFF8292),Color(0xFF171B24),Color(0xFFE0E7EF),Color(0xFFF4F6FA),Color(0xFF272F3C),Color(0xFFA5AFBD)),
+    FinancePalette("light","Açık Modern",Color(0xFFF2F5FA),Color(0xFF087F8C),Color(0xFFCB4059),Color(0xFFF2F5FA),Color(0xFF9A6A16),Color(0xFF172235),Color(0xFFFFFFFF),Color(0xFF64748B))
+)
+private var activePalette by mutableStateOf(financePalettes.first())
+private val navy get() = activePalette.navy
+private val teal get() = activePalette.teal
+private val red get() = activePalette.red
+private val pale get() = activePalette.pale
+private val gold get() = activePalette.gold
+private val ink get() = activePalette.ink
+private val panel get() = activePalette.panel
+private val muted get() = activePalette.muted
 private val tr = Locale("tr", "TR")
 private fun money(v: Double) = NumberFormat.getCurrencyInstance(tr).format(v)
 private fun today(): String = SimpleDateFormat("dd.MM.yyyy", tr).format(Date())
@@ -253,7 +262,10 @@ private fun FinanceApp() {
     val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
     var entries by remember(uid) { mutableStateOf(load(context, uid)) }
     var page by remember { mutableIntStateOf(0) }
-    val prefs = context.getSharedPreferences("suat_finans", Context.MODE_PRIVATE)
+    val prefs = context.getSharedPreferences("suat_finans_$uid", Context.MODE_PRIVATE)
+    val savedTheme = prefs.getString("theme_id", "gold") ?: "gold"
+    activePalette = financePalettes.firstOrNull { it.id == savedTheme } ?: financePalettes.first()
+    var selectedTheme by remember(uid) { mutableStateOf(activePalette.id) }
     var fontScale by remember { mutableFloatStateOf(prefs.getFloat("font_scale", 1.0f)) }
     var editing by remember { mutableStateOf<Entry?>(null) }
     var showForm by remember { mutableStateOf(false) }
@@ -321,7 +333,7 @@ private fun FinanceApp() {
                 1 -> Transactions(entries, Modifier.padding(padding), onEdit = { editing = it; showForm = true }, onDelete = { e -> entries = entries.filterNot { it.id == e.id }; save(context, entries, uid) })
                 2 -> Reports(entries, Modifier.padding(padding))
                 3 -> CardsPage(entries, Modifier.padding(padding))
-                4 -> SettingsPage(pinEnabled, biometricEnabled, biometricAvailable, fontScale = fontScale, onFontScaleChange = { scale -> fontScale = scale; prefs.edit().putFloat("font_scale", scale).apply() }, onSetPin = { newPin ->
+                4 -> SettingsPage(pinEnabled, biometricEnabled, biometricAvailable, fontScale = fontScale, selectedTheme = selectedTheme, onThemeChange = { id -> financePalettes.firstOrNull { it.id == id }?.let { activePalette = it; selectedTheme = id; prefs.edit().putString("theme_id", id).apply() } }, onFontScaleChange = { scale -> fontScale = scale; prefs.edit().putFloat("font_scale", scale).apply() }, onSetPin = { newPin ->
                     storePin(context, newPin); pinEnabled = newPin.isNotBlank(); context.getSharedPreferences("suat_finans", 0).edit().putBoolean("security_setup_done", true).apply(); message = if (newPin.isBlank()) "PIN kilidi kapatıldı." else "PIN güvenli şekilde kaydedildi."
                 }, onBiometricChange = { enabled -> biometricEnabled = enabled; context.getSharedPreferences("suat_finans", 0).edit().putBoolean("biometric_enabled", enabled).apply() }, onExport = { exportCsv.launch("suat-finans-rapor.csv") }, onBackup = { backup.launch("suat-finans-yedek.json") }, onRestore = { restore.launch(arrayOf("application/json", "text/json", "*/*")) }, onUpdate = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/aslanaslanbey530-commits/SUAT-Kisisel-Finan/releases/latest"))) }, modifier = Modifier.padding(padding))
                 5 -> MarketPage(Modifier.padding(padding))
@@ -945,12 +957,27 @@ private fun Reports(entries: List<Entry>, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SettingsPage(pinEnabled: Boolean, biometricEnabled: Boolean, biometricAvailable: Boolean, fontScale: Float, onFontScaleChange: (Float) -> Unit, onSetPin: (String) -> Unit, onBiometricChange: (Boolean) -> Unit, onExport: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit, onUpdate: () -> Unit, modifier: Modifier = Modifier) {
+private fun SettingsPage(pinEnabled: Boolean, biometricEnabled: Boolean, biometricAvailable: Boolean, fontScale: Float, selectedTheme: String, onThemeChange: (String) -> Unit, onFontScaleChange: (Float) -> Unit, onSetPin: (String) -> Unit, onBiometricChange: (Boolean) -> Unit, onExport: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit, onUpdate: () -> Unit, modifier: Modifier = Modifier) {
     var newPin by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Ayarlar ve veri güvenliği", fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+        item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("GÖRÜNÜM VE TEMA", fontWeight = FontWeight.Bold)
+            Text("Tema tercihin bu kullanıcı hesabına özel kaydedilir.", color = muted, fontSize = 12.sp)
+            financePalettes.forEach { palette ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Box(Modifier.size(34.dp).background(palette.navy, RoundedCornerShape(9.dp))) {
+                            Box(Modifier.align(Alignment.Center).size(13.dp).background(palette.teal, RoundedCornerShape(50)))
+                        }
+                        Column { Text(palette.title, fontWeight = FontWeight.SemiBold); Text("Lacivert · vurgu renkleri", color = muted, fontSize = 10.sp) }
+                    }
+                    RadioButton(selected = selectedTheme == palette.id, onClick = { onThemeChange(palette.id) })
+                }
+            }
+        } } }
         item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Yazı boyutu", fontWeight = FontWeight.Bold)
             Text("Uygulamadaki yazıların genel boyutunu ayarlayın.", color = muted, fontSize = 12.sp)
