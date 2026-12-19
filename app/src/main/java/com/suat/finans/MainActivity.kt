@@ -473,7 +473,6 @@ private fun FinanceApp() {
 
 
 private data class MarketAsset(val symbol: String, val name: String, val priceTry: Double, val unit: String)
-private data class MarketAsset(val symbol: String, val name: String, val priceTry: Double, val unit: String)
 private data class MarketRate(val code: String, val name: String, val tryValue: Double)
 private data class MarketSnapshot(val date: String, val rates: List<MarketRate>)
 
