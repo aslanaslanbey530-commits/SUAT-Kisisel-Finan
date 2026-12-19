@@ -1029,7 +1029,10 @@ private fun EntryDialog(existing: Entry?, categories: List<String>, accounts: Li
     var installmentCount by remember(existing) { mutableIntStateOf(existing?.installmentCount ?: 2) }
     var error by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (existing == null) "Yeni işlem" else "İşlemi düzenle") },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        text = { Column(
+            Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { FilterChip(selected = income, onClick = { income = true }, label = { Text("Gelir") }); FilterChip(selected = !income, onClick = { income = false }, label = { Text("Gider") }) }
             OutlinedTextField(title, { title = it }, label = { Text("Açıklama") }, singleLine = true)
             OutlinedTextField(amount, { amount = it }, label = { Text("Tutar (₺)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
@@ -1080,25 +1083,62 @@ private fun EntryDialog(existing: Entry?, categories: List<String>, accounts: Li
 
 @Composable
 private fun Reports(entries: List<Entry>, modifier: Modifier = Modifier) {
-    val months = entries.groupBy { it.date.takeLast(7) }.toSortedMap(compareByDescending { it })
-    LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text("Finansal raporlar", fontWeight = FontWeight.Bold, fontSize = 20.sp) }
-        item { Text("Ödenmiş / tahsil edilmiş işlemler üzerinden hesaplanır.", color = Color.Gray, fontSize = 12.sp) }
-        items(months.keys.toList()) { month ->
-            val rows = months[month].orEmpty().filter { it.paid }
-            val inc = rows.filter { it.income }.sumOf { it.amount }; val exp = rows.filterNot { it.income }.sumOf { it.amount }
-            Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(month, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Gelir", color = teal); Text(money(inc), color = teal, fontWeight = FontWeight.SemiBold) }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Gider", color = red); Text(money(exp), color = red, fontWeight = FontWeight.SemiBold) }
-                HorizontalDivider(color = Color(0xFF29334A))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Net", fontWeight = FontWeight.Bold); Text(money(inc-exp), color = if (inc-exp < 0) red else teal, fontWeight = FontWeight.Bold) }
+    val paid = entries.filter { it.paid }
+    val months = paid.groupBy { it.date.takeLast(7) }.toSortedMap(compareByDescending { it })
+    val incomeTotal = paid.filter { it.income }.sumOf { it.amount }
+    val expenseTotal = paid.filterNot { it.income }.sumOf { it.amount }
+    val incomeSources = paid.filter { it.income }.groupBy { it.category }.mapValues { it.value.sumOf { e -> e.amount } }.toList().sortedByDescending { it.second }
+    val expenseCategories = paid.filterNot { it.income }.groupBy { it.category }.mapValues { it.value.sumOf { e -> e.amount } }.toList().sortedByDescending { it.second }
+    val expenseChannels = paid.filterNot { it.income }.groupBy { it.account }.mapValues { it.value.sumOf { e -> e.amount } }.toList().sortedByDescending { it.second }
+    val fmt = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("tr","TR"))
+    LazyColumn(modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(top = 14.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Text("Finansal raporlar", fontWeight = FontWeight.Bold, fontSize = 22.sp) }
+        item { Text("Gelirin kaynağı, harcamanın yeri ve ödeme kanalı.", color = muted, fontSize = 12.sp) }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("GENEL DURUM", color = gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Toplam gelir", color = teal); Text(fmt.format(incomeTotal), color = teal, fontWeight = FontWeight.Bold) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Toplam gider", color = red); Text(fmt.format(expenseTotal), color = red, fontWeight = FontWeight.Bold) }
+                    HorizontalDivider(color = Color(0xFF29334A))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Net nakit hareketi", fontWeight = FontWeight.Bold); Text(fmt.format(incomeTotal-expenseTotal), color = if(incomeTotal>=expenseTotal) teal else red, fontWeight = FontWeight.Bold) }
+                    Text("Yalnızca tahsil edilmiş ve ödenmiş işlemler dahil edilir.", color = muted, fontSize = 10.sp)
+                }
+            }
+        }
+        item { Text("GELİR NEREDEN GELDİ?", fontWeight = FontWeight.Bold, color = teal, fontSize = 13.sp) }
+        if(incomeSources.isEmpty()) item { Text("Henüz gerçekleşmiş gelir kaydı yok.", color = muted, fontSize = 12.sp) }
+        items(incomeSources) { (name,total) ->
+            Card(colors = CardDefaults.cardColors(containerColor = panel)) { Row(Modifier.fillMaxWidth().padding(13.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(name, fontWeight = FontWeight.SemiBold); Text(fmt.format(total), color = teal, fontWeight = FontWeight.Bold) } }
+        }
+        item { Text("PARA NEREYE HARCANDI?", fontWeight = FontWeight.Bold, color = red, fontSize = 13.sp) }
+        if(expenseCategories.isEmpty()) item { Text("Henüz gerçekleşmiş gider kaydı yok.", color = muted, fontSize = 12.sp) }
+        items(expenseCategories) { (name,total) ->
+            Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(name, fontWeight = FontWeight.SemiBold); Text(fmt.format(total), color = red, fontWeight = FontWeight.Bold) }
+                LinearProgressIndicator(progress = { if(expenseTotal>0) (total/expenseTotal).toFloat().coerceIn(0f,1f) else 0f }, modifier = Modifier.fillMaxWidth(), color = red)
+                Text(if(expenseTotal>0) "%"+String.format(java.util.Locale("tr","TR"),"%.1f",total/expenseTotal*100) else "%0", color = muted, fontSize = 10.sp)
             } }
         }
-        if (months.isEmpty()) item { Text("Rapor oluşturmak için işlem ekleyin.", color = Color.Gray) }
-        item { Text("Kategori dağılımı · Gider", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
-        val cats = entries.filter { !it.income && it.paid }.groupBy { it.category }.mapValues { it.value.sumOf { e -> e.amount } }.toList().sortedByDescending { it.second }
-        items(cats) { (name, total) -> Card(colors = CardDefaults.cardColors(containerColor = panel)) { Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(name); Text(money(total), fontWeight = FontWeight.SemiBold) } } }
+        item { Text("HANGİ HESAPTAN / KANALDAN HARCANDI?", fontWeight = FontWeight.Bold, color = gold, fontSize = 13.sp) }
+        items(expenseChannels) { (name,total) ->
+            Card(colors = CardDefaults.cardColors(containerColor = panel)) { Row(Modifier.fillMaxWidth().padding(13.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(name); Text(fmt.format(total), fontWeight = FontWeight.Bold) } }
+        }
+        item { Text("AYLIK ÖZET", fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+        items(months.keys.toList()) { month ->
+            val rows = months[month].orEmpty()
+            val inc = rows.filter { it.income }.sumOf { it.amount }
+            val exp = rows.filterNot { it.income }.sumOf { it.amount }
+            Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(month, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Gelir", color = teal); Text(fmt.format(inc), color = teal, fontWeight = FontWeight.SemiBold) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Gider", color = red); Text(fmt.format(exp), color = red, fontWeight = FontWeight.SemiBold) }
+                    HorizontalDivider(color = Color(0xFF29334A))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Net", fontWeight = FontWeight.Bold); Text(fmt.format(inc-exp), color = if(inc>=exp) teal else red, fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
     }
 }
 
