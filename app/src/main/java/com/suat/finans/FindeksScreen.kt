@@ -88,7 +88,36 @@ fun FindeksScreen(context: Context, uid: String, modifier: Modifier = Modifier) 
                     Text("Findeks raporunu yükle", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text("Findeks tarafından oluşturulmuş PDF raporunu seç. Dosya uygulamanın özel alanında işlenir.", color = Color(0xFFB8C2D8))
                     Button(onClick = { picker.launch(arrayOf("application/pdf")) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (busy) "PDF okunuyor..." else "PDF DOSYASI SEÇ")
+                        Text(if (busy) "PDF okunuyor..." else "GERÇEK FINDEKS PDF'Sİ SEÇ")
+                    }
+                    OutlinedButton(onClick = {
+                        val stamp = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale("tr","TR")).format(java.util.Date())
+                        val demoText = """FİNANSÇIM - KURGUSAL FINDEKS TEST RAPORU
+BU BELGE RESMİ FINDEKS RAPORU DEĞİLDİR. TAMAMEN ÖRNEK TEST VERİSİDİR.
+Rapor tarihi: $stamp
+Ad Soyad: DEMO KULLANICI
+Kredi notu: 1450 (temsili test değeri)
+Toplam kredi limiti: 250000 TL
+Toplam kredi borcu: 68400 TL
+Kredi kartı limiti: 150000 TL
+Kredi kartı borcu: 28400 TL
+Açık krediler: 2
+Gecikmiş hesap: 0
+Son 12 ay ödeme performansı: Düzenli (temsili)
+Bu veriler gerçek kişi veya gerçek Findeks kaydıyla ilişkili değildir."""
+                        val privateFile = File(context.filesDir, "findeks_${uid.hashCode()}_latest.txt")
+                        privateFile.writeText(demoText, Charsets.UTF_8)
+                        prefs.edit().putString("file_name", "DEMO_FINDEKS_TEST_RAPORU.txt").putInt("page_count", 1)
+                            .putString("imported_at", stamp).putString("report_summary", "DEMO RAPORU - RESMİ DEĞİLDİR")
+                            .putString("text_file", privateFile.name).apply()
+                        report = "DEMO RAPORU - RESMİ DEĞİLDİR"
+                        reportText = demoText
+                        pageCount = 1
+                        fileName = "DEMO_FINDEKS_TEST_RAPORU.txt"
+                        importedAt = stamp
+                        error = ""
+                    }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                        Text("ÖRNEK FINDEKS TEST RAPORU YÜKLE")
                     }
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (error.isNotBlank()) Text(error, color = Color(0xFFFF718B))
