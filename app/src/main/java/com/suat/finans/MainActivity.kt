@@ -656,7 +656,7 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
 
     LazyColumn(
         modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF020817), Color(0xFF07162A), Color(0xFF030B19)))),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 128.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         item {
