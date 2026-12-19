@@ -420,7 +420,7 @@ private fun FinanceApp() {
             floatingActionButton = { if (page <= 1) FloatingActionButton(onClick = { editing = null; showForm = true }, containerColor = teal, contentColor = navy, shape = RoundedCornerShape(18.dp)) { Icon(Icons.Default.Add, "İşlem ekle") } }
         ) { padding ->
             when (page) {
-                0 -> Dashboard(entries, Modifier.padding(padding), onEdit = { editing = it; showForm = true })
+                0 -> Dashboard(entries, Modifier.padding(padding), onEdit = { editing = it; showForm = true }, onNavigate = { page = it })
                 1 -> Transactions(entries, Modifier.padding(padding), onEdit = { editing = it; showForm = true }, onDelete = { e -> entries = entries.filterNot { it.id == e.id }; save(context, entries, uid) })
                 2 -> Reports(entries, Modifier.padding(padding))
                 3 -> CardsPage(entries, Modifier.padding(padding))
@@ -594,195 +594,170 @@ private fun AuthPanel(title: String, subtitle: String, content: @Composable Colu
 }
 
 @Composable
-private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdit: (Entry) -> Unit) {
+private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdit: (Entry) -> Unit, onNavigate: (Int) -> Unit) {
     val income = entries.filter { it.income && it.paid }.sumOf { it.amount }
     val expense = entries.filter { !it.income && it.paid }.sumOf { it.amount }
     val balance = income - expense
     val planned = entries.filter { !it.paid && it.dueDate.isNotBlank() }
-    val maxFlow = maxOf(income, expense, 1.0)
+    val upcoming = planned.filter { (daysBetween(it.dueDate) ?: Int.MAX_VALUE) >= 0 }.sortedBy { parseDate(it.dueDate) }
+    val overdue = planned.filter { (daysBetween(it.dueDate) ?: Int.MAX_VALUE) < 0 }
     val monthRows = entries.filter { it.paid && it.date.takeLast(7) == today().takeLast(7) }
     val monthIncome = monthRows.filter { it.income }.sumOf { it.amount }
     val monthExpense = monthRows.filterNot { it.income }.sumOf { it.amount }
-    val upcoming = planned.filter { (daysBetween(it.dueDate) ?: Int.MAX_VALUE) >= 0 }.sortedBy { parseDate(it.dueDate) }
-    val overdue = planned.filter { (daysBetween(it.dueDate) ?: Int.MAX_VALUE) < 0 }
-    val paper = Color(0xFF090E1B)
-    val card = Color(0xFF151D31)
-    val dark = Color(0xFFF1F5FF)
-    val secondary = Color(0xFF8995AD)
-    val green = Color(0xFF20D6C2)
-    val orange = Color(0xFFFF718B)
-    val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-        in 5..11 -> "Günaydın"
-        in 12..17 -> "İyi günler"
-        else -> "İyi akşamlar"
-    }
+    val navyBg = Color(0xFF050B18)
+    val surface = Color(0xFF0D1A2D)
+    val surface2 = Color(0xFF101F35)
+    val goldAccent = Color(0xFFFFC85A)
+    val cyan = Color(0xFF25D9F2)
+    val green = Color(0xFF28D6A0)
+    val coral = Color(0xFFFF7B82)
+    val mutedText = Color(0xFFAAB8CC)
     val dateLabel = SimpleDateFormat("EEEE, d MMMM", tr).format(Date())
         .replaceFirstChar { if (it.isLowerCase()) it.titlecase(tr) else it.toString() }
-
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    val greeting = when (hour) { in 5..11 -> "Günaydın"; in 12..17 -> "İyi günler"; else -> "İyi akşamlar" }
     LazyColumn(
-        modifier.fillMaxSize().background(paper),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 30.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier.fillMaxSize().background(navyBg),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 34.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(greeting, color = green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text("Paranın kontrolü.", color = dark, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(dateLabel, color = secondary, fontSize = 11.sp)
-                }
-                Surface(color = dark, shape = RoundedCornerShape(18.dp)) {
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("SSA", color = Color(0xFFC8E2D4), fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                        Text("FINANCE", color = Color.White.copy(.65f), fontSize = 7.sp, letterSpacing = 1.5.sp)
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("♛", color = goldAccent, fontSize = 30.sp)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("FİNANSÇIM", color = goldAccent, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 1.3.sp)
+                        Text("Kişisel Finans & Kredi Asistanı", color = mutedText, fontSize = 10.sp, letterSpacing = 1.sp)
                     }
+                    Text("♛", color = goldAccent, fontSize = 30.sp)
                 }
-            }
-        }
-        item {
-            Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = card), elevation = CardDefaults.cardElevation(4.dp)) {
-                Column(Modifier.fillMaxWidth().padding(21.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("KAYITLI NET HAREKET", color = secondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                        Surface(color = green, shape = RoundedCornerShape(50)) {
-                            Text("BUGÜN", Modifier.padding(horizontal = 11.dp, vertical = 6.dp), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Text(money(balance), color = Color(0xFFE4F2E9), fontSize = 31.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                    HorizontalDivider(color = Color.White.copy(.12f))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text("GELİR", color = secondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Text(money(income), color = Color(0xFF9BE0BC), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text("GİDER", color = secondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Text(money(expense), color = Color(0xFFFFB69A), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF151D31)), elevation = CardDefaults.cardElevation(0.dp)) {
-                Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("FİNANSÇIM · KARAR DESTEĞİ", color = dark, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Asgari nakit hedefin: 20.000 TL", color = Color(0xFFFFC66D), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Şu an gerçek banka/nakit bakiyesi tanımlı değil. Bu nedenle 20.000 TL sınırının aşılıp aşılmadığı güvenilir biçimde hesaplanamıyor.", color = dark, fontSize = 12.sp)
-                    Text("Sonraki adım: Banka ve nakit hesaplarının açılış bakiyelerini gir. Ardından 7/15/30/60/90 günlük nakit riski, ilk açık tarihi ve ödeme öncelikleri hesaplanabilir.", color = secondary, fontSize = 11.sp)
-                    if (overdue.isNotEmpty()) Text("ÖNCELİKLİ UYARI: ${overdue.size} vadesi geçmiş kayıt var. Tahsilat/ödeme durumlarını kontrol et.", color = Color(0xFFB64A3B), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    else if (upcoming.isNotEmpty()) Text("TAKİP: ${upcoming.size} vadeli işlem bekliyor. Yaklaşan tahsilat ve ödemeleri kontrol et.", color = Color(0xFF8A5B22), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    else Text("Şu an vade tarihi girilmiş bekleyen işlem bulunmuyor.", color = secondary, fontSize = 11.sp)
-                }
-            }
-        }
-        item {
-            Text("BU AY", color = secondary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.7.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Card(Modifier.weight(1f), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = card), elevation = CardDefaults.cardElevation(0.dp)) {
-                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("Gelir", color = secondary, fontSize = 11.sp)
-                        Text(money(monthIncome), color = green, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                        Text("Gerçekleşen", color = secondary, fontSize = 9.sp)
-                    }
-                }
-                Card(Modifier.weight(1f), shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = card), elevation = CardDefaults.cardElevation(0.dp)) {
-                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("Gider", color = secondary, fontSize = 11.sp)
-                        Text(money(monthExpense), color = orange, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                        Text("Gerçekleşen", color = secondary, fontSize = 9.sp)
-                    }
-                }
-            }
-        }
-        item {
-            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = card), elevation = CardDefaults.cardElevation(0.dp)) {
-                Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                    Text("Kayıtlı gelir ve gider dengesi", color = dark, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Gelir", color = secondary, fontSize = 11.sp)
-                            Text(money(income), color = dark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Box(Modifier.fillMaxWidth().height(10.dp).background(Color(0xFF29334A), RoundedCornerShape(20.dp))) {
-                            Box(Modifier.fillMaxWidth((income / maxFlow).toFloat().coerceIn(0f,1f)).fillMaxHeight().background(green, RoundedCornerShape(20.dp)))
-                        }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Gider", color = secondary, fontSize = 11.sp)
-                            Text(money(expense), color = dark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Box(Modifier.fillMaxWidth().height(10.dp).background(Color(0xFF29334A), RoundedCornerShape(20.dp))) {
-                            Box(Modifier.fillMaxWidth((expense / maxFlow).toFloat().coerceIn(0f,1f)).fillMaxHeight().background(orange, RoundedCornerShape(20.dp)))
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = goldAccent.copy(alpha = .22f))
+                Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("BEKLEYEN İŞLEMLERİN NET ETKİSİ", color = dark, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                        Text("Her vadede yalnızca bekleyen kayıtların toplam etkisi · nakit bakiyesi değildir", color = secondary, fontSize = 10.sp)
-                    }
-                    Icon(Icons.Default.BarChart, null, tint = green)
+                    Text("$greeting 👋", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(dateLabel, color = mutedText, fontSize = 10.sp)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(7, 15, 30, 60, 90).forEach { horizon ->
-                        val movement = planned.filter { (daysBetween(it.dueDate) ?: Int.MAX_VALUE) in 0..horizon }.sumOf { if (it.income) it.amount else -it.amount }
-                        val projected = movement
-                        Card(Modifier.weight(1f), shape = RoundedCornerShape(13.dp), colors = CardDefaults.cardColors(containerColor = card), elevation = CardDefaults.cardElevation(0.dp)) {
-                            Column(Modifier.fillMaxWidth().padding(vertical = 11.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("${horizon}G", color = secondary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                Text(compactMoney(projected), color = if (projected < 0) orange else green, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                            }
+            }
+        }
+        item {
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = surface2),
+                border = androidx.compose.foundation.BorderStroke(1.dp, goldAccent.copy(alpha = .65f)),
+                elevation = CardDefaults.cardElevation(5.dp)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("KAYITLI NET HAREKET", color = mutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Surface(color = goldAccent.copy(alpha = .15f), shape = RoundedCornerShape(50), border = androidx.compose.foundation.BorderStroke(1.dp, goldAccent.copy(alpha = .5f))) {
+                            Text("GERÇEKLEŞEN", Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = goldAccent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                    Text(money(balance), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DashboardMiniMetric("Toplam Gelir", money(income), green, Modifier.weight(1f))
+                        DashboardMiniMetric("Toplam Gider", money(expense), coral, Modifier.weight(1f))
+                        DashboardMiniMetric("Dönem Neti", money(balance), cyan, Modifier.weight(1f))
+                    }
+                    Text("Bu değerler yalnızca uygulamaya kaydedilmiş ve gerçekleşmiş işlemlerden hesaplanır; banka hesaplarının toplam bakiyesi veya net varlık değildir.", color = mutedText, fontSize = 9.sp)
                 }
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                Surface(Modifier.weight(1f), color = Color(0xFF173B38), shape = RoundedCornerShape(15.dp)) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("VADESİ GELEN", color = green, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        Text("${upcoming.size} işlem", color = dark, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-                    }
-                }
-                Surface(Modifier.weight(1f), color = Color(0xFF3B2632), shape = RoundedCornerShape(15.dp)) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("GECİKEN", color = orange, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        Text("${overdue.size} işlem", color = dark, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-                    }
+            Text("FİNANSAL MERKEZ", color = goldAccent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                DashboardModule("Kredi Merkezi", "Kredi hesapla ve karşılaştır", "🤝", goldAccent, Modifier.weight(1f)) { onNavigate(6) }
+                DashboardModule("Kredi Kartlarım", "Limit, borç ve ödemeler", "▣", cyan, Modifier.weight(1f)) { onNavigate(3) }
+            }
+            Spacer(Modifier.height(9.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                DashboardModule("Banka & Borç", "Hesaplar ve krediler", "🏦", cyan, Modifier.weight(1f)) { onNavigate(6) }
+                DashboardModule("Findeks Analizi", "Risk raporunu incele", "◉", Color(0xFF65C8FF), Modifier.weight(1f)) { onNavigate(7) }
+            }
+            Spacer(Modifier.height(9.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                DashboardModule("Bütçe & Nakit Akışı", "Gelir, gider ve vade planı", "▥", green, Modifier.weight(1f)) { onNavigate(2) }
+                DashboardModule("Yatırımlarım", "Döviz, altın ve piyasa", "◈", goldAccent, Modifier.weight(1f)) { onNavigate(5) }
+            }
+            Spacer(Modifier.height(9.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                DashboardModule("Hedeflerim", "Finansal hedeflerini takip et", "◎", Color(0xFFFF8CCB), Modifier.weight(1f)) { onNavigate(2) }
+                DashboardModule("Raporlar", "Aylık gelir-gider analizi", "▤", Color(0xFF8DBDFF), Modifier.weight(1f)) { onNavigate(2) }
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = surface), border = androidx.compose.foundation.BorderStroke(1.dp, cyan.copy(alpha = .28f))) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("FİNANSÇIM · KARAR DESTEĞİ", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("Asgari nakit hedefi: 20.000 TL", color = goldAccent, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Gerçek banka ve nakit açılış bakiyesi tanımlı değil. Bu nedenle nakit hedefinin karşılanıp karşılanmadığı henüz hesaplanamıyor.", color = mutedText, fontSize = 11.sp)
+                    Text("Vadesi geçmiş: ${overdue.size}  ·  Yaklaşan: ${upcoming.size}", color = if (overdue.isNotEmpty()) coral else green, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Yaklaşan ödemeler / tahsilatlar", color = dark, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text("${upcoming.size} kayıt", color = secondary, fontSize = 10.sp)
+            Text("BU AYIN ÖZETİ", color = goldAccent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.3.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                DashboardMiniMetric("Aylık Gelir", money(monthIncome), green, Modifier.weight(1f))
+                DashboardMiniMetric("Aylık Gider", money(monthExpense), coral, Modifier.weight(1f))
             }
+        }
+        item {
+            Text("YAKLAŞAN ÖDEME VE TAHSİLATLAR", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
         if (upcoming.isEmpty()) item {
-            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = card), elevation = CardDefaults.cardElevation(0.dp)) {
-                Text("Bekleyen vadeli işlem bulunmuyor.", Modifier.padding(16.dp), color = secondary, fontSize = 12.sp)
+            Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(16.dp)) {
+                Text("Bekleyen vadeli işlem bulunmuyor.", Modifier.padding(15.dp), color = mutedText, fontSize = 11.sp)
             }
         }
-        items(upcoming.take(5), key = { "due-${it.id}" }) { DashboardEntryRow(it, onClick = { onEdit(it) }, card = card, dark = dark, secondary = secondary, green = green, orange = orange) }
+        items(upcoming.take(4), key = { "due-${it.id}" }) { entry ->
+            DashboardEntryRow(entry, onClick = { onEdit(entry) }, card = surface, dark = Color.White, secondary = mutedText, green = green, orange = coral)
+        }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Son işlemler", color = dark, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text("${entries.size} kayıt", color = secondary, fontSize = 10.sp)
+                Text("Son işlemler", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("${entries.size} kayıt", color = mutedText, fontSize = 10.sp)
             }
         }
         if (entries.isEmpty()) item {
-            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = card), elevation = CardDefaults.cardElevation(0.dp)) {
-                Text("İlk gelir veya giderini + düğmesiyle ekleyebilirsin.", Modifier.padding(16.dp), color = secondary, fontSize = 12.sp)
+            Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(16.dp)) {
+                Text("İlk gelir veya giderini + düğmesiyle ekleyebilirsin.", Modifier.padding(15.dp), color = mutedText, fontSize = 11.sp)
             }
         }
-        items(entries.take(5), key = { "recent-${it.id}" }) { DashboardEntryRow(it, onClick = { onEdit(it) }, card = card, dark = dark, secondary = secondary, green = green, orange = orange) }
+        items(entries.take(4), key = { "recent-${it.id}" }) { entry ->
+            DashboardEntryRow(entry, onClick = { onEdit(entry) }, card = surface, dark = Color.White, secondary = mutedText, green = green, orange = coral)
+        }
+    }
+}
+
+@Composable
+private fun DashboardMiniMetric(label: String, value: String, tint: Color, modifier: Modifier = Modifier) {
+    Card(modifier, shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF091426)), border = androidx.compose.foundation.BorderStroke(1.dp, tint.copy(alpha = .25f))) {
+        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(label, color = Color(0xFFAAB8CC), fontSize = 9.sp, maxLines = 1)
+            Text(value, color = tint, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun DashboardModule(title: String, subtitle: String, symbol: String, tint: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(
+        modifier = modifier.height(116.dp),
+        onClick = onClick,
+        color = Color(0xFF0D1A2D),
+        shape = RoundedCornerShape(17.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, tint.copy(alpha = .28f)),
+        shadowElevation = 2.dp
+    ) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 11.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(symbol, color = tint, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(5.dp))
+            Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Spacer(Modifier.height(3.dp))
+            Text(subtitle, color = Color(0xFFAAB8CC), fontSize = 9.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
     }
 }
 
