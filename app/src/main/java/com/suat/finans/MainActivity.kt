@@ -195,6 +195,32 @@ private fun daysBetween(date: String): Int? {
     return ((target.timeInMillis - current.timeInMillis) / 86400000L).toInt()
 }
 
+private fun financeTestEntries(): List<Entry> {
+    val categories = listOf("Maaş","Faiz","Kira","Ek Gelir","Market","Fatura","Ulaşım","Sağlık","Eğitim","Kredi","Sigorta","Yeme İçme")
+    val accounts = listOf("Nakit","Ziraat Bankası · Vadesiz","İş Bankası · Vadesiz","Garanti BBVA · Kredi Kartı","Yapı Kredi · Kredi Kartı","Akbank · KMH")
+    val incomeTitles = listOf("Maaş tahsilatı","Faiz geliri","Kira geliri","Ek gelir tahsilatı")
+    val expenseTitles = listOf("Market alışverişi","Elektrik faturası","Akaryakıt","Kredi taksiti","Restoran harcaması","Sağlık harcaması","Sigorta ödemesi")
+    val todayCal = Calendar.getInstance()
+    return (0 until 200).map { i ->
+        val isIncome = i % 5 == 0 || i % 11 == 0
+        val category = if (isIncome) listOf("Maaş","Faiz","Kira","Ek Gelir")[i % 4] else categories[4 + (i % 8)]
+        val account = accounts[i % accounts.size]
+        val amount = if (isIncome) 8500.0 + ((i * 137) % 52000) else 180.0 + ((i * 83) % 12800)
+        val dateCal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -(i % 180)) }
+        val date = SimpleDateFormat("dd.MM.yyyy", tr).format(dateCal.time)
+        val paid = i % 9 != 0
+        val dueCal = (dateCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 7 + (i % 20)) }
+        val due = if (paid) "" else SimpleDateFormat("dd.MM.yyyy", tr).format(dueCal.time)
+        Entry(
+            System.currentTimeMillis() + i,
+            "[TEST] " + if (isIncome) incomeTitles[i % incomeTitles.size] else expenseTitles[i % expenseTitles.size],
+            amount, isIncome, date, category, account, due, paid,
+            if (!isIncome && account.contains("Kredi Kartı") && amount >= 1000 && i % 3 == 0) 3 else 1,
+            if (!isIncome && account.contains("Kredi Kartı") && amount >= 1000 && i % 3 == 0) amount / 3 else 0.0
+        )
+    }
+}
+
 private fun load(context: Context, uid: String): List<Entry> {
     val raw = context.getSharedPreferences("suat_finans_$uid", Context.MODE_PRIVATE).getString("entries", "[]") ?: "[]"
     return try {
@@ -427,7 +453,7 @@ private fun FinanceApp() {
                 3 -> CardsPage(entries, Modifier.padding(padding))
                 4 -> SettingsPage(pinEnabled, biometricEnabled, biometricAvailable, fontScale = fontScale, selectedTheme = selectedTheme, onThemeChange = { id -> financePalettes.firstOrNull { it.id == id }?.let { activePalette = it; selectedTheme = id; prefs.edit().putString("theme_id", id).apply() } }, onFontScaleChange = { scale -> fontScale = scale; prefs.edit().putFloat("font_scale", scale).apply() }, onSetPin = { newPin ->
                     storePin(context, newPin); pinEnabled = newPin.isNotBlank(); context.getSharedPreferences("suat_finans", 0).edit().putBoolean("security_setup_done", true).apply(); message = if (newPin.isBlank()) "PIN kilidi kapatıldı." else "PIN güvenli şekilde kaydedildi."
-                }, onBiometricChange = { enabled -> biometricEnabled = enabled; context.getSharedPreferences("suat_finans", 0).edit().putBoolean("biometric_enabled", enabled).apply() }, onExport = { exportCsv.launch("suat-finans-rapor.csv") }, onBackup = { backup.launch("suat-finans-yedek.json") }, onRestore = { restore.launch(arrayOf("application/json", "text/json", "*/*")) }, onUpdate = { checkAndDownloadUpdate(context) { message = it } }, modifier = Modifier.padding(padding))
+                }, onBiometricChange = { enabled -> biometricEnabled = enabled; context.getSharedPreferences("suat_finans", 0).edit().putBoolean("biometric_enabled", enabled).apply() }, onExport = { exportCsv.launch("suat-finans-rapor.csv") }, onBackup = { backup.launch("suat-finans-yedek.json") }, onRestore = { restore.launch(arrayOf("application/json", "text/json", "*/*")) }, onUpdate = { checkAndDownloadUpdate(context) { message = it } }, onLoadDemo = { val samples = financeTestEntries(); entries = (entries.filterNot { it.title.startsWith("[TEST]") } + samples).sortedByDescending { it.id }; save(context, entries, uid); message = "200 test işlemi eklendi. Gerçek kayıtlar korunmuştur." }, onClearDemo = { entries = entries.filterNot { it.title.startsWith("[TEST]") }; save(context, entries, uid); message = "Test işlemleri kaldırıldı. Gerçek kayıtlar korundu." }, modifier = Modifier.padding(padding))
                 5 -> MarketPage(Modifier.padding(padding))
                 6 -> BankFinancePage(context, uid, Modifier.padding(padding))
                 7 -> FindeksScreen(context, uid, Modifier.padding(padding))
@@ -1143,7 +1169,7 @@ private fun Reports(entries: List<Entry>, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SettingsPage(pinEnabled: Boolean, biometricEnabled: Boolean, biometricAvailable: Boolean, fontScale: Float, selectedTheme: String, onThemeChange: (String) -> Unit, onFontScaleChange: (Float) -> Unit, onSetPin: (String) -> Unit, onBiometricChange: (Boolean) -> Unit, onExport: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit, onUpdate: () -> Unit, modifier: Modifier = Modifier) {
+private fun SettingsPage(pinEnabled: Boolean, biometricEnabled: Boolean, biometricAvailable: Boolean, fontScale: Float, selectedTheme: String, onThemeChange: (String) -> Unit, onFontScaleChange: (Float) -> Unit, onSetPin: (String) -> Unit, onBiometricChange: (Boolean) -> Unit, onExport: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit, onUpdate: () -> Unit, onLoadDemo: () -> Unit, onClearDemo: () -> Unit, modifier: Modifier = Modifier) {
     var newPin by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
@@ -1172,6 +1198,12 @@ private fun SettingsPage(pinEnabled: Boolean, biometricEnabled: Boolean, biometr
                     FilterChip(selected = fontScale == scale, onClick = { onFontScaleChange(scale) }, label = { Text(label) })
                 }
             }
+        } } }
+        item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("TEST VERİLERİ · 200 İŞLEM", fontWeight = FontWeight.Bold, color = gold)
+            Text("Raporlar, ana sayfa ve işlem listesi için örnek gelir/gider kayıtları ekler. Tüm örnek kayıtlar [TEST] etiketi taşır; gerçek kayıtların silinmez.", color = muted, fontSize = 11.sp)
+            Button(onClick = onLoadDemo, modifier = Modifier.fillMaxWidth()) { Text("200 TEST İŞLEMİ YÜKLE / YENİLE") }
+            OutlinedButton(onClick = onClearDemo, modifier = Modifier.fillMaxWidth()) { Text("TEST İŞLEMLERİNİ TEMİZLE") }
         } } }
         item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("UYGULAMA GÜNCELLEMESİ", fontWeight = FontWeight.Bold); Text("Yeni sürümü kontrol edip indirme sayfasını açın.", color = muted, fontSize = 12.sp); Button(onClick = onUpdate, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Güncellemeyi kontrol et") } } } }
         item { Card(colors = CardDefaults.cardColors(containerColor = panel)) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
