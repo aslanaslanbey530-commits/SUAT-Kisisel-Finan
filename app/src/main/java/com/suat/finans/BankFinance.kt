@@ -73,6 +73,31 @@ internal fun BankFinancePage(context:Context,uid:String,modifier:Modifier=Modifi
    Text("Aylık kredi taksiti: "+bfMoney(data.loans.sumOf{it.installment}))
    Text("Bu ekran yalnızca sizin girdiğiniz kayıtları toplar; bankalardan otomatik veri çekmez.",fontSize=10.sp,color=Color.Gray)
   }}}
+  item {
+   Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF13243B))) {
+    Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+     Text("TEST BANKA VERİLERİ",fontWeight=FontWeight.Bold,color=Color(0xFFFFC85A),fontSize=12.sp)
+     Text("Banka gruplarını, hesap/kart/KMH/kredi toplamlarını denemek için örnek kayıtlar ekler. [TEST] kayıtları gerçek verilerden ayrıdır.",fontSize=10.sp,color=Color.LightGray)
+     OutlinedButton(onClick={
+      val demoAccounts=listOf(
+       BFAccount("TEST-A1","Ziraat Bankası","[TEST] Vadesiz TL",125000.0,50000.0,12000.0),
+       BFAccount("TEST-A2","İş Bankası","[TEST] Maaş hesabı",68500.0,25000.0,0.0),
+       BFAccount("TEST-A3","Garanti BBVA","[TEST] Birikim hesabı",210000.0,0.0,0.0))
+      val demoCards=listOf(
+       BFCard("TEST-C1","Ziraat Bankası","[TEST] Bankkart",100000.0,12400.0,9800.0,1960.0,"25.12.2026"),
+       BFCard("TEST-C2","İş Bankası","[TEST] Maximum",150000.0,28600.0,21400.0,4280.0,"28.12.2026"),
+       BFCard("TEST-C3","Garanti BBVA","[TEST] Bonus",200000.0,18350.0,12000.0,2400.0,"05.01.2027"),
+       BFCard("TEST-C4","Ziraat Bankası","[TEST] Bankkart ek kart",50000.0,3200.0,3200.0,640.0,"25.12.2026"))
+      val demoLoans=listOf(
+       BFLoan("TEST-L1","Ziraat Bankası","[TEST] İhtiyaç kredisi","İhtiyaç",84000.0,7200.0,3.25,"10.01.2027",12),
+       BFLoan("TEST-L2","İş Bankası","[TEST] Taşıt kredisi","Taşıt",215000.0,14500.0,2.95,"15.01.2027",18),
+       BFLoan("TEST-L3","Garanti BBVA","[TEST] Konut kredisi","Konut",680000.0,22500.0,2.49,"20.01.2027",36))
+      save(data.copy(accounts=(data.accounts.filterNot{it.id.startsWith("TEST-")}+demoAccounts),cards=(data.cards.filterNot{it.id.startsWith("TEST-")}+demoCards),loans=(data.loans.filterNot{it.id.startsWith("TEST-")}+demoLoans)))
+     },modifier=Modifier.fillMaxWidth()){Text("ÖRNEK BANKA / KART / KREDİ VERİSİ YÜKLE")}
+     TextButton(onClick={save(data.copy(accounts=data.accounts.filterNot{it.id.startsWith("TEST-")},cards=data.cards.filterNot{it.id.startsWith("TEST-")},loans=data.loans.filterNot{it.id.startsWith("TEST-")}))},modifier=Modifier.fillMaxWidth()){Text("TEST BANKA VERİLERİNİ TEMİZLE",color=Color(0xFFFF718B))}
+    }
+   }
+  }
   item{Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("Hesaplar","Kartlar","Krediler","Kredi Hesapla").forEachIndexed{i,s->FilterChip(selected=tab==i,onClick={tab=i},label={Text(s)})}}}
   if(tab!=3)item{Button(onClick={clear();form=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Add,null);Text(if(tab==0)"Banka hesabı ekle" else if(tab==1)"Kredi kartı ekle" else "Kredi ekle")}}
   if(tab==3) item { CreditCenterScreen(Modifier.fillMaxWidth().height(700.dp)) }
