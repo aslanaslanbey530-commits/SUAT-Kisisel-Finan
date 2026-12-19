@@ -329,7 +329,7 @@ private fun FinanceApp() {
     val savedTheme = prefs.getString("theme_id", "gold") ?: "gold"
     activePalette = financePalettes.firstOrNull { it.id == savedTheme } ?: financePalettes.first()
     var selectedTheme by remember(uid) { mutableStateOf(activePalette.id) }
-    var fontScale by remember { mutableFloatStateOf(prefs.getFloat("font_scale", 1.0f)) }
+    var fontScale by remember { mutableFloatStateOf(prefs.getFloat("font_scale", 1.15f)) }
     var editing by remember { mutableStateOf<Entry?>(null) }
     var showForm by remember { mutableStateOf(false) }
     var pinEnabled by remember { mutableStateOf(pinConfigured(context)) }
@@ -388,7 +388,8 @@ private fun FinanceApp() {
                     Triple(4, Icons.Default.Settings, "Ayarlar"),
                     Triple(5, Icons.Default.CurrencyExchange, "Piyasa"),
                     Triple(6, Icons.Default.AccountBalance, "Banka"),
-                    Triple(7, Icons.Default.FileUpload, "Findeks")
+                    Triple(7, Icons.Default.FileUpload, "Findeks"),
+                    Triple(8, Icons.Default.ReceiptLong, "Demo 200")
                 )
                 Surface(color = Color(0xFF11182A), tonalElevation = 8.dp) {
                     Row(
@@ -400,7 +401,7 @@ private fun FinanceApp() {
                             val selected = page == index
                             Surface(
                                 onClick = { page = index },
-                                color = if (selected) Color(0xFF34304F) else Color.Transparent,
+                                color = if (selected) Color(0xFF263F83) else Color.Transparent,
                                 shape = RoundedCornerShape(18.dp)
                             ) {
                                 Column(
@@ -430,6 +431,7 @@ private fun FinanceApp() {
                 5 -> MarketPage(Modifier.padding(padding))
                 6 -> BankFinancePage(context, uid, Modifier.padding(padding))
                 7 -> FindeksScreen(context, uid, Modifier.padding(padding))
+                8 -> DemoTransactionsPage(Modifier.padding(padding))
             }
         }
         }
@@ -604,14 +606,14 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
     val monthRows = entries.filter { it.paid && it.date.takeLast(7) == today().takeLast(7) }
     val monthIncome = monthRows.filter { it.income }.sumOf { it.amount }
     val monthExpense = monthRows.filterNot { it.income }.sumOf { it.amount }
-    val navyBg = Color(0xFF050B18)
-    val surface = Color(0xFF0D1A2D)
-    val surface2 = Color(0xFF101F35)
-    val goldAccent = Color(0xFFFFC85A)
-    val cyan = Color(0xFF25D9F2)
-    val green = Color(0xFF28D6A0)
-    val coral = Color(0xFFFF7B82)
-    val mutedText = Color(0xFFAAB8CC)
+    val navyBg = Color(0xFF050817)
+    val surface = Color(0xFF101B38)
+    val surface2 = Color(0xFF14264A)
+    val goldAccent = Color(0xFFFFD000)
+    val cyan = Color(0xFF00E5FF)
+    val green = Color(0xFF00F5A0)
+    val coral = Color(0xFFFF477E)
+    val mutedText = Color(0xFFD0DDF4)
     val dateLabel = SimpleDateFormat("EEEE, d MMMM", tr).format(Date())
         .replaceFirstChar { if (it.isLowerCase()) it.titlecase(tr) else it.toString() }
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
