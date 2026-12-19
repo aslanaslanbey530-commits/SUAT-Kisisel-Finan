@@ -4,6 +4,8 @@ import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Xml
+import org.xmlpull.v1.XmlPullParser
 import android.os.Bundle
 import android.os.Environment
 import androidx.biometric.BiometricManager
@@ -471,6 +473,56 @@ private fun FinanceApp() {
 
 
 private data class MarketAsset(val symbol: String, val name: String, val priceTry: Double, val unit: String)
+private data class MarketAsset(val symbol: String, val name: String, val priceTry: Double, val unit: String)
+private data class MarketRate(val code: String, val name: String, val tryValue: Double)
+private data class MarketSnapshot(val date: String, val rates: List<MarketRate>)
+
+private suspend fun fetchTcmbRates(): MarketSnapshot = withContext(Dispatchers.IO) {
+    val connection = (URL("https://www.tcmb.gov.tr/kurlar/today.xml").openConnection() as HttpURLConnection).apply {
+        connectTimeout = 15000
+        readTimeout = 15000
+        requestMethod = "GET"
+        setRequestProperty("Accept", "application/xml,text/xml")
+        setRequestProperty("User-Agent", "SUAT-Finans-Android/5.0")
+    }
+    try {
+        val status = connection.responseCode
+        if (status !in 200..299) throw IllegalStateException("TCMB HTTP $status")
+        val parser = Xml.newPullParser()
+        parser.setInput(connection.inputStream, "UTF-8")
+        val values = mutableMapOf<String, Double>()
+        var date = ""
+        var currentCode = ""
+        var currentTag = ""
+        var event = parser.eventType
+        while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                org.xmlpull.v1.XmlPullParser.START_TAG -> {
+                    currentTag = parser.name
+                    if (parser.name == "Tarih_Date") date = parser.getAttributeValue(null, "Tarih") ?: ""
+                    if (parser.name == "Currency") currentCode = parser.getAttributeValue(null, "CurrencyCode") ?: ""
+                }
+                org.xmlpull.v1.XmlPullParser.TEXT -> {
+                    if (currentTag == "ForexSelling" && currentCode in listOf("USD","EUR","GBP")) {
+                        parser.text.trim().replace(",", ".").toDoubleOrNull()?.takeIf { it > 0.0 && it.isFinite() }?.let { values[currentCode] = it }
+                    }
+                }
+                org.xmlpull.v1.XmlPullParser.END_TAG -> {
+                    if (parser.name == "Currency") currentCode = ""
+                    currentTag = ""
+                }
+            }
+            event = parser.next()
+        }
+        val names = mapOf("USD" to "Amerikan Doları", "EUR" to "Euro", "GBP" to "İngiliz Sterlini")
+        val rates = listOf("USD","EUR","GBP").map { code ->
+            val value = values[code] ?: throw IllegalStateException("TCMB $code satış kuru bulunamadı.")
+            MarketRate(code, names[code] ?: code, value)
+        }
+        MarketSnapshot(date, rates)
+    } finally { connection.disconnect() }
+}
+
 private suspend fun fetchLiveAssets(): List<MarketAsset> = withContext(Dispatchers.IO) {
     fun json(url: String): JSONObject {
         val c = URL(url).openConnection() as HttpURLConnection
@@ -483,7 +535,8 @@ private suspend fun fetchLiveAssets(): List<MarketAsset> = withContext(Dispatche
             return JSONObject(body)
         } finally { c.disconnect() }
     }
-    val usdTry = json("https://api.frankfurter.dev/v1/latest?base=USD&symbols=TRY").getJSONObject("rates").getDouble("TRY")
+    val tcmb = fetchTcmbRates()
+    val usdTry = tcmb.rates.first { it.code == "USD" }.tryValue
     val xauUsd = json("https://api.gold-api.com/price/XAU").optDouble("price", 0.0)
     if (xauUsd <= 0.0) throw IllegalStateException("Altın fiyatı alınamadı")
     val crypto = json("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=try")
@@ -495,46 +548,7 @@ private suspend fun fetchLiveAssets(): List<MarketAsset> = withContext(Dispatche
     result
 }
 
-private data class MarketRate(val code: String, val name: String, val tryValue: Double)
-private data class MarketSnapshot(val date: String, val rates: List<MarketRate>)
-
-private suspend fun fetchReferenceRates(): MarketSnapshot = withContext(Dispatchers.IO) {
-    val endpoints = listOf(
-        "https://api.frankfurter.dev/v1/latest?base=TRY&symbols=USD,EUR,GBP",
-        "https://api.frankfurter.app/latest?from=TRY&to=USD,EUR,GBP"
-    )
-    var lastError: Exception? = null
-    for (endpoint in endpoints) {
-        var connection: HttpURLConnection? = null
-        try {
-            connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15000
-                readTimeout = 15000
-                requestMethod = "GET"
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "SUAT-Finans-Android/4.1")
-            }
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) throw IllegalStateException("HTTP $status: ${body.take(180)}")
-            val json = JSONObject(body)
-            val rates = json.optJSONObject("rates") ?: throw IllegalStateException("Servis yanıtında rates alanı yok.")
-            val names = mapOf("USD" to "Amerikan Doları", "EUR" to "Euro", "GBP" to "İngiliz Sterlini")
-            val values = listOf("USD", "EUR", "GBP").mapNotNull { code ->
-                val foreignPerTry = rates.optDouble(code, 0.0)
-                if (foreignPerTry > 0.0 && foreignPerTry.isFinite()) MarketRate(code, names[code] ?: code, 1.0 / foreignPerTry) else null
-            }
-            if (values.size != 3) throw IllegalStateException("Servis USD/EUR/GBP kurlarının tamamını döndürmedi.")
-            return@withContext MarketSnapshot(json.optString("date", ""), values)
-        } catch (e: Exception) {
-            lastError = e
-        } finally {
-            connection?.disconnect()
-        }
-    }
-    throw IllegalStateException("Kur kaynaklarının ikisi de başarısız. ${lastError?.javaClass?.simpleName}: ${lastError?.message ?: "Bilinmeyen hata"}", lastError)
-}
+private suspend fun fetchReferenceRates(): MarketSnapshot = fetchTcmbRates()
 
 @Composable
 private fun MarketPage(modifier: Modifier = Modifier) {
@@ -560,11 +574,11 @@ private fun MarketPage(modifier: Modifier = Modifier) {
         if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = teal) }
         if (error.isNotBlank()) item { Text(error, color = red, fontSize = 12.sp) }
         if (selected == "Genel" || selected == "Döviz") {
-            item { Text("DÖVİZ · ECB REFERANS KURU", color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+            item { Text("DÖVİZ · TCMB GÖSTERGE SATIŞ KURU", color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
             items(snapshot?.rates ?: emptyList()) { rate -> Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(rate.code, color = teal, fontWeight = FontWeight.Bold, modifier = Modifier.width(48.dp))
-                    Column(Modifier.weight(1f)) { Text(rate.name, color = ink, fontWeight = FontWeight.SemiBold); Text("1 ${rate.code} / TRY · ${snapshot?.date ?: ""}", color = muted, fontSize = 10.sp) }
+                    Column(Modifier.weight(1f)) { Text(rate.name, color = ink, fontWeight = FontWeight.SemiBold); Text("1 ${rate.code} / TRY · TCMB · ${snapshot?.date ?: ""}", color = muted, fontSize = 10.sp) }
                     Text(money(rate.tryValue), color = ink, fontWeight = FontWeight.Bold)
                 }
             } }
@@ -579,7 +593,7 @@ private fun MarketPage(modifier: Modifier = Modifier) {
                 }
             } }
         }
-        item { Text("Altın: ons fiyatından teorik gram TL hesaplamasıdır; kuyumcu alış/satış fiyatı değildir. Döviz: ECB referans kuru. Kripto: CoinGecko spot fiyatı. Yatırım tavsiyesi değildir.", color = muted, fontSize = 10.sp) }
+        item { Text("Döviz: TCMB gösterge satış kuru (hafta sonu ve resmî tatillerde son iş günü). Altın: ons fiyatı × TCMB USD satış / 31,1034768; teorik gram fiyatıdır, kuyumcu fiyatı değildir. Kripto: CoinGecko spot fiyatı. Yatırım tavsiyesi değildir.", color = muted, fontSize = 10.sp) }
     }
 }
 
