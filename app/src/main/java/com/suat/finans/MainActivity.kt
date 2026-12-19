@@ -388,8 +388,7 @@ private fun FinanceApp() {
                     Triple(4, Icons.Default.Settings, "Ayarlar"),
                     Triple(5, Icons.Default.CurrencyExchange, "Piyasa"),
                     Triple(6, Icons.Default.AccountBalance, "Banka"),
-                    Triple(7, Icons.Default.FileUpload, "Findeks"),
-                    Triple(8, Icons.Default.ReceiptLong, "Demo 200")
+                    Triple(7, Icons.Default.FileUpload, "Findeks")
                 )
                 Surface(color = Color(0xFF11182A), tonalElevation = 8.dp) {
                     Row(
@@ -422,7 +421,7 @@ private fun FinanceApp() {
         ) { padding ->
             when (page) {
                 0 -> Dashboard(entries, Modifier.padding(padding), onEdit = { editing = it; showForm = true }, onNavigate = { page = it })
-                1 -> Transactions(entries, Modifier.padding(padding), onEdit = { editing = it; showForm = true }, onDelete = { e -> entries = entries.filterNot { it.id == e.id }; save(context, entries, uid) })
+                1 -> Transactions(entries, Modifier.padding(padding), onEdit = { editing = it; showForm = true }, onDelete = { e -> entries = entries.filterNot { it.id == e.id }; save(context, entries, uid) }, onDemoClick = { page = 8 })
                 2 -> Reports(entries, Modifier.padding(padding))
                 3 -> CardsPage(entries, Modifier.padding(padding))
                 4 -> SettingsPage(pinEnabled, biometricEnabled, biometricAvailable, fontScale = fontScale, selectedTheme = selectedTheme, onThemeChange = { id -> financePalettes.firstOrNull { it.id == id }?.let { activePalette = it; selectedTheme = id; prefs.edit().putString("theme_id", id).apply() } }, onFontScaleChange = { scale -> fontScale = scale; prefs.edit().putFloat("font_scale", scale).apply() }, onSetPin = { newPin ->
@@ -687,6 +686,8 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
                 DashboardModule("Hedeflerim", "Finansal hedeflerini takip et", "◎", Color(0xFFFF8CCB), Modifier.weight(1f)) { onNavigate(2) }
                 DashboardModule("Raporlar", "Aylık gelir-gider analizi", "▤", Color(0xFF8DBDFF), Modifier.weight(1f)) { onNavigate(2) }
             }
+            Spacer(Modifier.height(9.dp))
+            DashboardModule("200 Örnek İşlem", "Demo kayıtları · gerçek bakiyeden ayrı", "▤", goldAccent, Modifier.fillMaxWidth()) { onNavigate(8) }
         }
         item {
             Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = surface), border = androidx.compose.foundation.BorderStroke(1.dp, cyan.copy(alpha = .28f))) {
@@ -904,12 +905,15 @@ private fun DarkPanel(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun Transactions(entries: List<Entry>, modifier: Modifier = Modifier, onEdit: (Entry) -> Unit, onDelete: (Entry) -> Unit) {
+private fun Transactions(entries: List<Entry>, modifier: Modifier = Modifier, onEdit: (Entry) -> Unit, onDelete: (Entry) -> Unit, onDemoClick: () -> Unit) {
     var filter by remember { mutableIntStateOf(0) }
     val shown = when (filter) { 1 -> entries.filter { it.income }; 2 -> entries.filterNot { it.income }; else -> entries }
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-            listOf("Tümü", "Gelir", "Gider").forEachIndexed { i, label -> FilterChip(selected = filter == i, onClick = { filter = i }, label = { Text(label) }) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
+                listOf("Tümü", "Gelir", "Gider").forEachIndexed { i, label -> FilterChip(selected = filter == i, onClick = { filter = i }, label = { Text(label) }) }
+            }
+            TextButton(onClick = onDemoClick) { Text("200 Örnek", color = gold, fontWeight = FontWeight.Bold) }
         }
         if (shown.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Kayıt bulunamadı.", color = Color.Gray) }
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 90.dp)) { items(shown, key = { it.id }) { e -> EntryCard(e, { onEdit(e) }, { onDelete(e) }) } }
