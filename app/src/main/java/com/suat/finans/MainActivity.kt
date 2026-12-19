@@ -618,6 +618,16 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     val greeting = when (hour) { in 5..11 -> "Günaydın"; in 12..17 -> "İyi günler"; else -> "İyi akşamlar" }
 
+    var homeMarketRates by remember { mutableStateOf<List<MarketRate>>(emptyList()) }
+    var homeMarketAssets by remember { mutableStateOf<List<MarketAsset>>(emptyList()) }
+    var homeMarketLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        homeMarketLoading = true
+        try { homeMarketRates = fetchReferenceRates().rates } catch (_: Exception) { }
+        try { homeMarketAssets = fetchLiveAssets() } catch (_: Exception) { }
+        homeMarketLoading = false
+    }
+
     LazyColumn(
         modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF020817), Color(0xFF07162A), Color(0xFF030B19)))),
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 28.dp),
@@ -713,6 +723,45 @@ private fun Dashboard(entries: List<Entry>, modifier: Modifier = Modifier, onEdi
                         Text("Kredi, kart ve banka ekranlarına hızlı eriş.", color = paleText, fontSize = 10.sp)
                     }
                     TextButton(onClick = { onNavigate(6) }) { Text("Aç  →", color = gold, fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF101D32)), border = androidx.compose.foundation.BorderStroke(1.dp, cyan.copy(alpha = .55f))) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column {
+                            Text("PİYASA ÖZETİ", color = gold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
+                            Text("Döviz · Altın · Kripto", color = paleText, fontSize = 10.sp)
+                        }
+                        TextButton(onClick = { onNavigate(5) }) { Text("Tümünü gör  →", color = cyan, fontWeight = FontWeight.Bold) }
+                    }
+                    if (homeMarketLoading && homeMarketRates.isEmpty() && homeMarketAssets.isEmpty()) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = cyan)
+                        Text("Piyasa verileri yükleniyor…", color = paleText, fontSize = 10.sp)
+                    } else {
+                        val usd = homeMarketRates.firstOrNull { it.code == "USD" }
+                        val eur = homeMarketRates.firstOrNull { it.code == "EUR" }
+                        val goldAsset = homeMarketAssets.firstOrNull { it.symbol == "XAU/GRAM" }
+                        val btc = homeMarketAssets.firstOrNull { it.symbol == "BTC" }
+                        listOfNotNull(
+                            usd?.let { Triple("USD", "Amerikan Doları", money(it.tryValue)) },
+                            eur?.let { Triple("EUR", "Euro", money(it.tryValue)) },
+                            goldAsset?.let { Triple("GRAM ALTIN", "Teorik gram altın", money(it.priceTry)) },
+                            btc?.let { Triple("BTC", "Bitcoin", money(it.priceTry)) }
+                        ).forEachIndexed { index, row ->
+                            if (index > 0) HorizontalDivider(color = Color.White.copy(alpha = .08f))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column {
+                                    Text(row.first, color = cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                    Text(row.second, color = paleText, fontSize = 10.sp)
+                                }
+                                Text(row.third, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+                        }
+                        if (homeMarketRates.isEmpty() && homeMarketAssets.isEmpty()) Text("Piyasa verisi şu anda alınamadı. Ayrıntılar için Piyasa ekranını açın.", color = paleText, fontSize = 10.sp)
+                    }
+                    Text("Referans ve gösterge fiyatlarıdır; gecikmeli olabilir. Yatırım tavsiyesi değildir.", color = Color.Gray, fontSize = 9.sp)
                 }
             }
         }
