@@ -490,6 +490,12 @@ private suspend fun fetchTcmbRates(): MarketSnapshot = withContext(Dispatchers.I
         if (status !in 200..299) throw IllegalStateException("TCMB HTTP $status")
         val parser = Xml.newPullParser()
         parser.setInput(connection.inputStream, "UTF-8")
+        val supportedCurrencies = linkedMapOf(
+            "USD" to "Amerikan Doları", "EUR" to "Euro", "GBP" to "İngiliz Sterlini",
+            "CHF" to "İsviçre Frangı", "CAD" to "Kanada Doları", "AUD" to "Avustralya Doları",
+            "JPY" to "Japon Yeni", "SAR" to "Suudi Arabistan Riyali", "CNY" to "Çin Yuanı",
+            "RUB" to "Rus Rublesi"
+        )
         val values = mutableMapOf<String, Double>()
         var date = ""
         var currentCode = ""
@@ -503,8 +509,9 @@ private suspend fun fetchTcmbRates(): MarketSnapshot = withContext(Dispatchers.I
                     if (parser.name == "Currency") currentCode = parser.getAttributeValue(null, "CurrencyCode") ?: ""
                 }
                 org.xmlpull.v1.XmlPullParser.TEXT -> {
-                    if (currentTag == "ForexSelling" && currentCode in listOf("USD","EUR","GBP")) {
-                        parser.text.trim().replace(",", ".").toDoubleOrNull()?.takeIf { it > 0.0 && it.isFinite() }?.let { values[currentCode] = it }
+                    if (currentTag == "ForexSelling" && currentCode in supportedCurrencies.keys) {
+                        parser.text.trim().replace(",", ".").toDoubleOrNull()
+                            ?.takeIf { it > 0.0 && it.isFinite() }?.let { values[currentCode] = it }
                     }
                 }
                 org.xmlpull.v1.XmlPullParser.END_TAG -> {
@@ -514,11 +521,10 @@ private suspend fun fetchTcmbRates(): MarketSnapshot = withContext(Dispatchers.I
             }
             event = parser.next()
         }
-        val names = mapOf("USD" to "Amerikan Doları", "EUR" to "Euro", "GBP" to "İngiliz Sterlini")
-        val rates = listOf("USD","EUR","GBP").map { code ->
-            val value = values[code] ?: throw IllegalStateException("TCMB $code satış kuru bulunamadı.")
-            MarketRate(code, names[code] ?: code, value)
+        val rates = supportedCurrencies.mapNotNull { (code, name) ->
+            values[code]?.let { MarketRate(code, name, it) }
         }
+        if (rates.size < 10) throw IllegalStateException("TCMB 10 döviz satış kurunun tamamını sağlamadı; alınan: ${rates.size}/10")
         MarketSnapshot(date, rates)
     } finally { connection.disconnect() }
 }
