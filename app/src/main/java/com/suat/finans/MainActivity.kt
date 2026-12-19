@@ -499,6 +499,7 @@ private suspend fun fetchTcmbRates(): MarketSnapshot = withContext(Dispatchers.I
         val values = mutableMapOf<String, Double>()
         var date = ""
         var currentCode = ""
+        var currentUnit = 1.0
         var currentTag = ""
         var event = parser.eventType
         while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
@@ -506,12 +507,15 @@ private suspend fun fetchTcmbRates(): MarketSnapshot = withContext(Dispatchers.I
                 org.xmlpull.v1.XmlPullParser.START_TAG -> {
                     currentTag = parser.name
                     if (parser.name == "Tarih_Date") date = parser.getAttributeValue(null, "Tarih") ?: ""
-                    if (parser.name == "Currency") currentCode = parser.getAttributeValue(null, "CurrencyCode") ?: ""
+                    if (parser.name == "Currency") {
+                        currentCode = parser.getAttributeValue(null, "CurrencyCode") ?: ""
+                        currentUnit = parser.getAttributeValue(null, "Unit")?.toDoubleOrNull()?.takeIf { it > 0.0 } ?: 1.0
+                    }
                 }
                 org.xmlpull.v1.XmlPullParser.TEXT -> {
                     if (currentTag == "ForexSelling" && currentCode in supportedCurrencies.keys) {
                         parser.text.trim().replace(",", ".").toDoubleOrNull()
-                            ?.takeIf { it > 0.0 && it.isFinite() }?.let { values[currentCode] = it }
+                            ?.let { it / currentUnit }?.takeIf { it > 0.0 && it.isFinite() }?.let { values[currentCode] = it }
                     }
                 }
                 org.xmlpull.v1.XmlPullParser.END_TAG -> {
