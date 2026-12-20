@@ -2,6 +2,7 @@ package com.suat.finans
 
 import android.content.Context
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -179,7 +180,7 @@ internal fun BankFinancePage(context:Context,uid:String,modifier:Modifier=Modifi
   }
   if(tab==3)data.loans.groupBy{it.bank}.toSortedMap().forEach{(bankName,rows)->
    item(key="loan-group-$bankName"){Card(colors=CardDefaults.cardColors(containerColor=bfPanel2),shape=RoundedCornerShape(15.dp)){Column(Modifier.fillMaxWidth().padding(13.dp)){Text(bankName,color=bfGold,fontWeight=FontWeight.Bold,fontSize=15.sp);Text("${rows.size} kredi · Kalan anapara ${bfMoney(rows.sumOf{it.remaining})}",color=bfText,fontSize=12.sp);Text("Aylık taksit toplamı ${bfMoney(rows.sumOf{it.installment})}",color=bfMuted,fontSize=11.sp)}}}
-   items(rows,key={it.id}){x->Card(colors=CardDefaults.cardColors(containerColor=bfPanel),shape=RoundedCornerShape(14.dp)){Column(Modifier.fillMaxWidth().padding(13.dp)){Text(x.title+" ("+x.type+")",color=bfText,fontWeight=FontWeight.Bold);Text("Kalan anapara "+bfMoney(x.remaining),color=bfRed);Text("Taksit "+bfMoney(x.installment)+" · Faiz %"+x.rate+" · Kalan "+x.count,color=bfMuted,fontSize=11.sp);Text("Sonraki ödeme "+x.due,color=bfMuted,fontSize=11.sp);TextButton(onClick={payId=x.id;v1=""}){Text("Taksit ödemesi gir")};TextButton(onClick={save(data.copy(loans=data.loans.filterNot{it.id==x.id}))}){Text("Sil",color=bfRed)}}}
+   items(rows,key={it.id}){x->Card(colors=CardDefaults.cardColors(containerColor=bfPanel),shape=RoundedCornerShape(14.dp)){Column(Modifier.fillMaxWidth().padding(13.dp)){Text(x.title+" ("+x.type+")",color=bfText,fontWeight=FontWeight.Bold);Text("Kalan anapara "+bfMoney(x.remaining),color=bfRed);Text("Taksit "+bfMoney(x.installment)+" · Faiz %"+x.rate+" · Kalan "+x.count,color=bfMuted,fontSize=11.sp);Text("Sonraki ödeme "+x.due,color=bfMuted,fontSize=11.sp);TextButton(onClick={payId=x.id;v1=""}){Text("Taksit ödemesi gir")};TextButton(onClick={save(data.copy(loans=data.loans.filterNot{it.id==x.id}))}){Text("Sil",color=bfRed)}}}}
   }
   if((tab==1&&data.accounts.isEmpty())||(tab==2&&data.cards.isEmpty())||(tab==3&&data.loans.isEmpty()))item{Text("Bu kategoride henüz kayıt yok.",color=bfMuted,fontSize=13.sp)}
  }
