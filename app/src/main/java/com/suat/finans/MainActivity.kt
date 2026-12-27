@@ -412,14 +412,14 @@ private fun FinanceApp() {
                 val navItems = listOf(
                     Triple(0, Icons.Default.Home, "Özet"),
                     Triple(1, Icons.Default.ReceiptLong, "İşlemler"),
+                    Triple(9, Icons.Default.CalendarMonth, "Nakit Akış"),
                     Triple(2, Icons.Default.BarChart, "Raporlar"),
                     Triple(3, Icons.Default.CreditCard, "Kartlar"),
                     Triple(4, Icons.Default.Settings, "Ayarlar"),
                     Triple(5, Icons.Default.CurrencyExchange, "Piyasa"),
                     Triple(6, Icons.Default.AccountBalance, "Banka"),
                     Triple(7, Icons.Default.FileUpload, "Findeks"),
-                    Triple(8, Icons.Default.FileDownload, "Demo 200"),
-                    Triple(9, Icons.Default.CalendarMonth, "Nakit Akış")
+                    Triple(8, Icons.Default.FileDownload, "Demo 200")
                 )
                 Surface(color = Color(0xFF11182A), tonalElevation = 8.dp) {
                     Row(
