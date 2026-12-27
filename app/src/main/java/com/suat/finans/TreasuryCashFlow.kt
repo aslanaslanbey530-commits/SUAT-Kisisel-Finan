@@ -70,7 +70,8 @@ fun TreasuryCashFlowPage(context: Context, uid: String, modifier: Modifier = Mod
     var showFlow by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableIntStateOf(0) }
     fun persist(a: List<TreasuryAccount> = accounts, f: List<TreasuryFlow> = flows) { accounts=a; flows=f; saveTreasury(context,uid,a,f) }
-    val totalCash = accounts.filter { it.currency == "TRY" }.sumOf { it.balance }
+    fun currentBalance(account: TreasuryAccount): Double = if (account.currency == "TRY") account.balance + flows.filter { it.paid && it.account == account.name }.sumOf { if (it.incoming) it.amount else -it.amount } else account.balance
+    val totalCash = accounts.filter { it.currency == "TRY" }.sumOf { currentBalance(it) }
     val today = Calendar.getInstance().time
     val horizonDays = (0..horizon).map { offset -> Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR,offset) }.time }
     val pending = flows.filter { !it.paid && tcParse(it.due) != null }
@@ -99,7 +100,7 @@ fun TreasuryCashFlowPage(context: Context, uid: String, modifier: Modifier = Mod
                 Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                     Text("MEVCUT NAKİT POZİSYONU",color=tcGold,fontSize=11.sp,fontWeight=FontWeight.Bold)
                     Text(tcMoney(totalCash),color=Color.White,fontSize=27.sp,fontWeight=FontWeight.ExtraBold)
-                    Text("${accounts.size} kasa/banka hesabı • TRY bakiyeleri toplamı",color=tcMuted,fontSize=11.sp)
+                    Text("${accounts.size} hesap • açılış bakiyesi bir kez girilir; tamamlanan hareketler bakiyeye otomatik işlenir.",color=tcMuted,fontSize=11.sp)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         Button(onClick={showAccount=true},modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=tcGold,contentColor=tcNavy)){ Icon(Icons.Default.Add,null); Text("Hesap ekle") }
                         OutlinedButton(onClick={showFlow=true},modifier=Modifier.weight(1f)){ Icon(Icons.Default.Add,null); Text("Akış kaydı") }
@@ -152,8 +153,8 @@ fun TreasuryCashFlowPage(context: Context, uid: String, modifier: Modifier = Mod
                 Card(colors=CardDefaults.cardColors(containerColor=tcPanel),shape=RoundedCornerShape(13.dp)) {
                     Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
                         Icon(Icons.Default.AccountBalance,null,tint=tcGold)
-                        Column(Modifier.weight(1f).padding(start=9.dp)) { Text(a.name,color=Color.White,fontWeight=FontWeight.Bold); Text("${a.type} • ${a.currency}",color=tcMuted,fontSize=11.sp) }
-                        Text(tcMoney(a.balance),color=tcTeal,fontWeight=FontWeight.Bold)
+                        Column(Modifier.weight(1f).padding(start=9.dp)) { Text(a.name,color=Color.White,fontWeight=FontWeight.Bold); Text("${a.type} • ${a.currency} • ${if(a.currency == "TRY") "Güncel bakiye" else "Açılış bakiyesi"}",color=tcMuted,fontSize=11.sp) }
+                        Text(tcMoney(currentBalance(a)),color=tcTeal,fontWeight=FontWeight.Bold)
                         TextButton(onClick={persist(accounts.filterNot{it.id==a.id},flows)}) { Text("Sil",color=tcRed) }
                     }
                 }
