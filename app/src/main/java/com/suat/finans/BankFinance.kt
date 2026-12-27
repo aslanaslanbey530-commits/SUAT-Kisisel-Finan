@@ -25,6 +25,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 
 private val bankNames = listOf("Ziraat Bankası","Halkbank","VakıfBank","İş Bankası","Garanti BBVA","Yapı Kredi","Akbank","QNB","DenizBank","TEB","ING","Kuveyt Türk","Türkiye Finans","Albaraka Türk","Şekerbank","Fibabanka","Anadolubank","HSBC","Odeabank","Enpara","Alternatif Bank","Burgan Bank","Diğer")
 private fun bfMoney(v:Double)=NumberFormat.getCurrencyInstance(Locale("tr","TR")).format(v)
@@ -126,7 +129,7 @@ internal fun BankFinancePage(context:Context,uid:String,modifier:Modifier=Modifi
    Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
     Text("BANKA GÖRÜNÜMÜ",color=bfGold,fontSize=11.sp,fontWeight=FontWeight.ExtraBold,letterSpacing=1.2.sp)
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-     listOf("Bankalar","Hesaplar","Kartlar","Krediler","Hesapla").forEachIndexed{i,s->
+     listOf("Bankalar","Hesaplar","Kartlar","Krediler","Hesapla","Vade").forEachIndexed{i,s->
       FilterChip(selected=tab==i,onClick={tab=i},label={Text(s,fontSize=11.sp,fontWeight=FontWeight.SemiBold)},modifier=Modifier.weight(1f))
      }
     }
@@ -138,6 +141,40 @@ internal fun BankFinancePage(context:Context,uid:String,modifier:Modifier=Modifi
    }
   }
   if(tab==4)item { CreditCenterScreen(Modifier.fillMaxWidth().height(760.dp)) }
+  if(tab==5)item {
+   val today=LocalDate.now()
+   val fmt=DateTimeFormatter.ofPattern("dd.MM.yyyy")
+   val dueRows=(data.cards.mapNotNull { x -> try { val d=LocalDate.parse(x.due,fmt); Triple(d,"Kredi kartı · ${x.bank} · ${x.title}",x.minimum) } catch(_:Exception){null} } +
+    data.loans.mapNotNull { x -> try { val d=LocalDate.parse(x.due,fmt); Triple(d,"Kredi taksiti · ${x.bank} · ${x.title}",x.installment) } catch(_:Exception){null} }).sortedBy{it.first}
+   val overdue=dueRows.filter{it.first.isBefore(today)}
+   val next7=dueRows.filter{!it.first.isBefore(today)&&ChronoUnit.DAYS.between(today,it.first)<=7}
+   Card(colors=CardDefaults.cardColors(containerColor=bfPanel),shape=RoundedCornerShape(18.dp)) {
+    Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+     Text("ÖDEME TAKVİMİ",color=bfGold,fontWeight=FontWeight.ExtraBold,fontSize=12.sp)
+     Text("Yaklaşan ve geçmiş tarihli kart/kredi ödemeleri",color=bfMuted,fontSize=11.sp)
+     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Gecikmiş kayıt",color=bfMuted);Text("${overdue.size}",color=bfRed,fontWeight=FontWeight.Bold)}
+     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Önümüzdeki 7 gün",color=bfMuted);Text("${next7.size}",color=bfGold,fontWeight=FontWeight.Bold)}
+     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Listelenen ödeme toplamı",color=bfMuted);Text(bfMoney(dueRows.sumOf{it.third}),color=bfTeal,fontWeight=FontWeight.Bold)}
+    }
+   }
+   if(dueRows.isEmpty()) {
+    Text("Vade takvimini görmek için kart ve kredi kayıtlarına gg.AA.yyyy biçiminde ödeme tarihi gir.",color=bfMuted,fontSize=12.sp)
+   } else {
+    dueRows.forEach { entry ->
+     val days=ChronoUnit.DAYS.between(today,entry.first)
+     Card(colors=CardDefaults.cardColors(containerColor=bfPanel2),shape=RoundedCornerShape(14.dp)) {
+      Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+       Text(entry.second,color=bfText,fontWeight=FontWeight.Bold,fontSize=13.sp)
+       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+        Text(entry.first.format(fmt),color=bfMuted,fontSize=11.sp)
+        Text(if(days<0) "${-days} gün gecikmiş" else if(days==0L) "Bugün" else "${days} gün kaldı",color=if(days<0)bfRed else if(days<=7)bfGold else bfTeal,fontWeight=FontWeight.Bold,fontSize=11.sp)
+       }
+       Text("Planlanan ödeme: ${bfMoney(entry.third)}",color=bfText,fontSize=12.sp)
+      }
+     }
+    }
+   }
+  }
   if(tab==0 && banks.isNotEmpty()) {
    banks.forEach { bankName ->
     val accounts=data.accounts.filter{it.bank==bankName};val cards=data.cards.filter{it.bank==bankName};val loans=data.loans.filter{it.bank==bankName}
