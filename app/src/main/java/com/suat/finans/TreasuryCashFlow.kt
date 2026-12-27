@@ -142,7 +142,7 @@ fun TreasuryCashFlowPage(context: Context, uid: String, modifier: Modifier = Mod
                 Card(colors=CardDefaults.cardColors(containerColor=tcPanel),shape=RoundedCornerShape(13.dp)) {
                     Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                         Column { Text(row.date,color=Color.White,fontWeight=FontWeight.Bold); Text("Giriş ${tcMoney(row.incoming)}  •  Çıkış ${tcMoney(row.outgoing)}",color=tcMuted,fontSize=10.sp) }
-                        Text(tcMoney(row.closing),color=if((row[3] as Double)<20000)tcRed else tcTeal,fontWeight=FontWeight.Bold)
+                        Text(tcMoney(row.closing),color=if(row.closing<20000)tcRed else tcTeal,fontWeight=FontWeight.Bold)
                     }
                 }
             }
@@ -181,7 +181,7 @@ fun TreasuryCashFlowPage(context: Context, uid: String, modifier: Modifier = Mod
         }
     }
     if(showAccount) TreasuryAccountDialog(onDismiss={showAccount=false},onSave={name,type,currency,balance -> persist(accounts+TreasuryAccount(System.currentTimeMillis(),name,type,currency,balance));showAccount=false})
-    if(showFlow) TreasuryFlowDialog(accountNames=accounts.map{it.name},onDismiss={showFlow=false},onSave={title,party,amount,incoming,due,category,account -> persist(flows+TreasuryFlow(System.currentTimeMillis(),title,party,amount,incoming,due,category,account,false));showFlow=false})
+    if(showFlow) TreasuryFlowDialog(accountNames=accounts.map{it.name},onDismiss={showFlow=false},onSave={title,party,amount,incoming,due,category,account -> persist(f=flows+TreasuryFlow(System.currentTimeMillis(),title,party,amount,incoming,due,category,account,false));showFlow=false})
 }
 
 @Composable
