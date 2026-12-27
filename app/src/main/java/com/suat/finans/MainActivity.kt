@@ -461,6 +461,7 @@ private fun FinanceApp() {
                 6 -> BankFinancePage(context, uid, Modifier.padding(padding))
                 7 -> FindeksScreen(context, uid, Modifier.padding(padding))
                 8 -> DemoTransactionsPage(Modifier.padding(padding))
+                9 -> CashFlowForecastPage(entries, context, uid, Modifier.padding(padding))
             }
         }
         }
@@ -1273,4 +1274,124 @@ private fun parseBackup(raw: String): List<Entry> {
     val a = root.optJSONArray("entries") ?: JSONArray()
     return (0 until a.length()).map { i -> val o = a.getJSONObject(i); Entry(o.optLong("id", System.currentTimeMillis()+i), o.optString("title", "İşlem"), o.optDouble("amount", 0.0), o.optBoolean("income", false), o.optString("date", today()), o.optString("category", "Diğer"), o.optString("account", "Ana Hesap"), o.optString("dueDate", ""), o.optBoolean("paid", !o.optBoolean("planned", false)),
                 o.optInt("installmentCount", 1), o.optDouble("installmentMonthly", 0.0)) }.sortedByDescending { it.id }
+}
+
+
+private data class CashFlowDay(val date: String, val income: Double, val expense: Double, val balance: Double)
+
+@Composable
+private fun CashFlowForecastPage(entries: List<Entry>, context: Context, uid: String, modifier: Modifier = Modifier) {
+    val prefs = remember(uid) { context.getSharedPreferences("suat_finans_$uid", Context.MODE_PRIVATE) }
+    var openingText by remember(uid) { mutableStateOf(prefs.getFloat("cash_opening_balance", 0f).let { if (it == 0f) "" else it.toString() }) }
+    var horizon by remember { mutableIntStateOf(30) }
+    var savedMessage by remember { mutableStateOf("") }
+    val opening = openingText.trim().replace(".", "").replace(",", ".").toDoubleOrNull()
+    val planned = entries.filter { !it.paid && it.dueDate.isNotBlank() && parseDate(it.dueDate) != null }
+    val overdue = planned.filter { (daysBetween(it.dueDate) ?: 9999) < 0 }
+    val days = remember(entries, opening, horizon) {
+        val start = opening ?: 0.0
+        var running = start
+        (0..horizon).map { offset ->
+            val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }
+            val date = SimpleDateFormat("dd.MM.yyyy", tr).format(cal.time)
+            val dueToday = planned.filter { (daysBetween(it.dueDate) ?: 9999) == offset }
+            val overdueToday = if (offset == 0) overdue else emptyList()
+            val rows = dueToday + overdueToday
+            val inc = rows.filter { it.income }.sumOf { it.amount }
+            val exp = rows.filterNot { it.income }.sumOf { it.amount }
+            running += inc - exp
+            CashFlowDay(date, inc, exp, running)
+        }
+    }
+    val totalIncome = days.sumOf { it.income }
+    val totalExpense = days.sumOf { it.expense }
+    val firstShortage = days.firstOrNull { it.balance < 20000.0 }
+    val minBalance = days.minOfOrNull { it.balance } ?: (opening ?: 0.0)
+    LazyColumn(
+        modifier.fillMaxSize().padding(horizontal = 15.dp),
+        contentPadding = PaddingValues(top = 14.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("FİNANSÇIM · NAKİT AKIŞ MERKEZİ", color = gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Text("Nakit akış tahmini", color = ink, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Bekleyen tahsilat ve ödemelere göre ileri tarihli nakit görünümü.", color = muted, fontSize = 12.sp)
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("BUGÜNKÜ AÇILIŞ NAKDİ", color = gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    OutlinedTextField(
+                        value = openingText, onValueChange = { openingText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text("Banka + kasa toplamı (TL)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    )
+                    Button(onClick = {
+                        if (opening != null && opening >= 0.0) {
+                            prefs.edit().putFloat("cash_opening_balance", opening.toFloat()).apply()
+                            savedMessage = "Açılış nakdi kaydedildi."
+                        } else savedMessage = "Geçerli ve sıfırdan küçük olmayan bir bakiye gir."
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Açılış nakdini kaydet") }
+                    if (savedMessage.isNotBlank()) Text(savedMessage, color = teal, fontSize = 11.sp)
+                    Text("Bu tutarı banka ve kasa bakiyelerinin toplamı olarak gir. Tahmin, bu tutardan başlar.", color = muted, fontSize = 10.sp)
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(7, 15, 30, 60, 90).forEach { d ->
+                    FilterChip(selected = horizon == d, onClick = { horizon = d }, label = { Text("$d gün") })
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("TAHMİNİ DÖNEM SONU NAKDİ", color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(if (opening == null) "Açılış nakdini gir" else money(days.lastOrNull()?.balance ?: opening), color = if ((days.lastOrNull()?.balance ?: 0.0) >= 20000.0) teal else red, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                    HorizontalDivider(color = muted.copy(alpha = .25f))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Beklenen tahsilat", color = muted); Text(money(totalIncome), color = teal, fontWeight = FontWeight.Bold) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Planlanan ödeme", color = muted); Text(money(totalExpense), color = red, fontWeight = FontWeight.Bold) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("En düşük tahmini nakit", color = muted); Text(money(minBalance), color = if (minBalance >= 20000.0) teal else red, fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = if (opening == null) panel else if (firstShortage == null) Color(0xFF173B38) else Color(0xFF492431)), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("20.000 TL MİNİMUM NAKİT UYARISI", color = gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    Text(
+                        when {
+                            opening == null -> "Açılış nakdi girilmeden risk tarihi hesaplanamaz."
+                            firstShortage == null -> "Seçilen dönemde tahmini nakit 20.000 TL altına düşmüyor."
+                            else -> "İlk risk tarihi: ${firstShortage.date} · Tahmini bakiye: ${money(firstShortage.balance)}"
+                        },
+                        color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp
+                    )
+                    if (overdue.isNotEmpty()) Text("Ayrıca ${overdue.size} adet vadesi geçmiş bekleyen işlem var; bugünkü nakit etkisine dahil edildi.", color = Color.White.copy(alpha = .8f), fontSize = 10.sp)
+                }
+            }
+        }
+        item { Text("GÜNLÜK NAKİT PROJEKSİYONU", color = gold, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+        items(days, key = { "cash-${it.date}" }) { day ->
+            Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(day.date, color = ink, fontWeight = FontWeight.Bold)
+                        Text(money(day.balance), color = if (day.balance >= 20000.0) teal else red, fontWeight = FontWeight.Bold)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Tahsilat: ${money(day.income)}", color = teal, fontSize = 10.sp)
+                        Text("Ödeme: ${money(day.expense)}", color = red, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+        item {
+            Text("Önemli: Bu bir tahmindir. Yalnızca vadesi girilmiş ve henüz ödenmemiş işlemleri dikkate alır. Otomatik banka bağlantısı veya gelecekte oluşacak, henüz girilmemiş işlemler dahil değildir. Açılış nakdi doğru girilmelidir.", color = muted, fontSize = 10.sp)
+        }
+    }
 }
