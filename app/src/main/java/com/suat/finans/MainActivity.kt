@@ -1283,10 +1283,10 @@ private data class CashFlowDay(val date: String, val income: Double, val expense
 @Composable
 private fun CashFlowForecastPage(entries: List<Entry>, context: Context, uid: String, modifier: Modifier = Modifier) {
     val prefs = remember(uid) { context.getSharedPreferences("suat_finans_$uid", Context.MODE_PRIVATE) }
-    var openingText by remember(uid) { mutableStateOf(prefs.getFloat("cash_opening_balance", 0f).let { if (it == 0f) "" else it.toString() }) }
+    var openingText by remember(uid) { mutableStateOf(prefs.getString("cash_opening_balance", "") ?: "") }
     var horizon by remember { mutableIntStateOf(30) }
     var savedMessage by remember { mutableStateOf("") }
-    val opening = openingText.trim().replace(".", "").replace(",", ".").toDoubleOrNull()
+    val opening = openingText.filter(Char::isDigit).toDoubleOrNull()
     val planned = entries.filter { !it.paid && it.dueDate.isNotBlank() && parseDate(it.dueDate) != null }
     val overdue = planned.filter { (daysBetween(it.dueDate) ?: 9999) < 0 }
     val days = remember(entries, opening, horizon) {
@@ -1325,14 +1325,14 @@ private fun CashFlowForecastPage(entries: List<Entry>, context: Context, uid: St
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Text("BUGÜNKÜ AÇILIŞ NAKDİ", color = gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                     OutlinedTextField(
-                        value = openingText, onValueChange = { openingText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                        value = openingText, onValueChange = { openingText = it.filter(Char::isDigit) },
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text("Banka + kasa toplamı (TL)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                     )
                     Button(onClick = {
                         if (opening != null && opening >= 0.0) {
-                            prefs.edit().putFloat("cash_opening_balance", opening.toFloat()).apply()
+                            prefs.edit().putString("cash_opening_balance", opening.toLong().toString()).apply()
                             savedMessage = "Açılış nakdi kaydedildi."
                         } else savedMessage = "Geçerli ve sıfırdan küçük olmayan bir bakiye gir."
                     }, modifier = Modifier.fillMaxWidth()) { Text("Açılış nakdini kaydet") }
