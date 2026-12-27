@@ -411,6 +411,7 @@ private fun FinanceApp() {
             bottomBar = {
                 val navItems = listOf(
                     Triple(0, Icons.Default.Home, "Özet"),
+                    Triple(10, Icons.Default.CalendarMonth, "Nakit Akış"),
                     Triple(1, Icons.Default.ReceiptLong, "İşlemler"),
                     Triple(9, Icons.Default.CalendarMonth, "Nakit Akış"),
                     Triple(2, Icons.Default.BarChart, "Raporlar"),
@@ -463,6 +464,7 @@ private fun FinanceApp() {
                 7 -> FindeksScreen(context, uid, Modifier.padding(padding))
                 8 -> DemoTransactionsPage(Modifier.padding(padding))
                 9 -> CashFlowForecastPage(entries, context, uid, Modifier.padding(padding))
+                10 -> TreasuryCashFlowPage(context, uid, Modifier.padding(padding))
             }
         }
         }
