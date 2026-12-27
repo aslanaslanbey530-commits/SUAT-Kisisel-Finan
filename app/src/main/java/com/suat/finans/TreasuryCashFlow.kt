@@ -41,6 +41,7 @@ private fun tcParse(s: String): Date? = try { SimpleDateFormat("dd.MM.yyyy", tcL
 
 private data class TreasuryAccount(val id: Long, val name: String, val type: String, val currency: String, val balance: Double)
 private data class TreasuryFlow(val id: Long, val title: String, val counterparty: String, val amount: Double, val incoming: Boolean, val due: String, val category: String, val account: String, val paid: Boolean)
+private data class TreasuryProjection(val date: String, val incoming: Double, val outgoing: Double, val closing: Double)
 
 private fun loadTreasury(context: Context, uid: String): Pair<List<TreasuryAccount>, List<TreasuryFlow>> {
     val raw = context.getSharedPreferences("suat_finans_$uid", 0).getString("treasury_cashflow_v1", null) ?: return emptyList<TreasuryAccount>() to emptyList()
@@ -79,11 +80,11 @@ fun TreasuryCashFlowPage(context: Context, uid: String, modifier: Modifier = Mod
         Triple(key,items.filter { it.incoming }.sumOf { it.amount },items.filter { !it.incoming }.sumOf { it.amount })
     }
     var running=totalCash
-    val projected=daily.map { (date,inc,exp) -> running += inc-exp; listOf(date,inc,exp,running) }
+    val projected=daily.map { (date,inc,exp) -> running += inc-exp; TreasuryProjection(date,inc,exp,running) }
     val totalIn=daily.sumOf { it.second }; val totalOut=daily.sumOf { it.third }
-    val low=projected.minOfOrNull { it[3] } ?: totalCash
-    val firstNegative=projected.firstOrNull { it[3] < 0.0 }
-    val firstLimit=projected.firstOrNull { it[3] < 20000.0 }
+    val low=projected.minOfOrNull { it.closing } ?: totalCash
+    val firstNegative=projected.firstOrNull { it.closing < 0.0 }
+    val firstLimit=projected.firstOrNull { it.closing < 20000.0 }
 
     LazyColumn(modifier.fillMaxSize().padding(horizontal=14.dp),contentPadding=PaddingValues(top=14.dp,bottom=110.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item {
@@ -121,10 +122,10 @@ fun TreasuryCashFlowPage(context: Context, uid: String, modifier: Modifier = Mod
             Card(colors=CardDefaults.cardColors(containerColor=tcPanel),shape=RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("$horizon GÜNLÜK KAPANIŞ TAHMİNİ",color=tcGold,fontWeight=FontWeight.Bold,fontSize=11.sp)
-                    Text(tcMoney(projected.lastOrNull()?.get(3) ?: totalCash),color=Color.White,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
+                    Text(tcMoney(projected.lastOrNull()?.closing ?: totalCash),color=Color.White,fontSize=25.sp,fontWeight=FontWeight.ExtraBold)
                     HorizontalDivider(color=tcMuted.copy(alpha=.25f))
                     Text("En düşük tahmini bakiye: ${tcMoney(low)}",color=if(low<20000)tcRed else tcTeal,fontWeight=FontWeight.Bold)
-                    Text(if(firstNegative!=null) "Nakit açığı riski: ${firstNegative[0]} tarihinde bakiye negatife düşüyor." else if(firstLimit!=null) "Uyarı: 20.000 TL altına ilk düşüş ${firstLimit[0]}." else "Seçilen dönemde 20.000 TL altına düşüş görünmüyor.",color=if(firstLimit!=null)tcRed else tcTeal,fontSize=12.sp)
+                    Text(if(firstNegative!=null) "Nakit açığı riski: ${firstNegative.date} tarihinde bakiye negatife düşüyor." else if(firstLimit!=null) "Uyarı: 20.000 TL altına ilk düşüş ${firstLimit.date}." else "Seçilen dönemde 20.000 TL altına düşüş görünmüyor.",color=if(firstLimit!=null)tcRed else tcTeal,fontSize=12.sp)
                 }
             }
         }
@@ -140,8 +141,8 @@ fun TreasuryCashFlowPage(context: Context, uid: String, modifier: Modifier = Mod
             items(projected) { row ->
                 Card(colors=CardDefaults.cardColors(containerColor=tcPanel),shape=RoundedCornerShape(13.dp)) {
                     Row(Modifier.fillMaxWidth().padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                        Column { Text(row[0].toString(),color=Color.White,fontWeight=FontWeight.Bold); Text("Giriş ${tcMoney(row[1] as Double)}  •  Çıkış ${tcMoney(row[2] as Double)}",color=tcMuted,fontSize=10.sp) }
-                        Text(tcMoney(row[3] as Double),color=if((row[3] as Double)<20000)tcRed else tcTeal,fontWeight=FontWeight.Bold)
+                        Column { Text(row.date,color=Color.White,fontWeight=FontWeight.Bold); Text("Giriş ${tcMoney(row.incoming)}  •  Çıkış ${tcMoney(row.outgoing)}",color=tcMuted,fontSize=10.sp) }
+                        Text(tcMoney(row.closing),color=if((row[3] as Double)<20000)tcRed else tcTeal,fontWeight=FontWeight.Bold)
                     }
                 }
             }
@@ -171,7 +172,7 @@ fun TreasuryCashFlowPage(context: Context, uid: String, modifier: Modifier = Mod
                         }
                         Column(horizontalAlignment=Alignment.End) {
                             Text(tcMoney(f.amount),color=if(f.incoming)tcTeal else tcRed,fontWeight=FontWeight.Bold)
-                            TextButton(onClick={persist(flows=flows.map{if(it.id==f.id)it.copy(paid=!it.paid) else it})}) { Text(if(f.paid)"Beklet" else "Ödendi",fontSize=10.sp) }
+                            TextButton(onClick={persist(f=flows.map{if(it.id==f.id)it.copy(paid=!it.paid) else it})}) { Text(if(f.paid)"Beklet" else "Ödendi",fontSize=10.sp) }
                         }
                     }
                 }
